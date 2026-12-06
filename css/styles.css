@@ -1,0 +1,59 @@
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --text: #1a1d23; --muted: #6b7280;
+  --border: #e2e4e8; --accent: #2563eb; --danger: #dc2626; --warn: #d97706;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171c; --panel: #1e2128; --text: #e8e9ec; --muted: #9aa1ad;
+    --border: #2c3038; --accent: #5b8def; --danger: #f87171; --warn: #fbbf24;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171c; --panel: #1e2128; --text: #e8e9ec; --muted: #9aa1ad;
+  --border: #2c3038; --accent: #5b8def; --danger: #f87171; --warn: #fbbf24;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+h1 { font-size: 1.25rem; margin: 0 0 4px; }
+.sub { color: var(--muted); font-size: .85rem; margin: 0 0 20px; }
+
+.card {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 12px; padding: 16px; margin-bottom: 16px;
+}
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.row:last-child { margin-bottom: 0; }
+
+select, input, button {
+  font: inherit; font-size: .95rem; padding: 9px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+input[type=text], input[type=number] { flex: 1; min-width: 120px; }
+button { background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600; }
+button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+button.danger {
+  background: transparent; color: var(--danger); border: 1px solid var(--danger);
+  font-weight: 500; padding: 6px 10px;
+}
+
+table { width: 100%; border-collapse: collapse; overflow-x: auto; display: block; }
+th, td {
+  text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border);
+  font-size: .9rem; white-space: nowrap;
+}
+th { color: var(--muted); font-weight: 600; font-size: .78rem; text-transform: uppercase; }
+.empty { color: var(--muted); font-size: .9rem; padding: 12px 0; }
+.status-off { color: var(--danger); font-weight: 600; }
+.status-inc { color: var(--warn); font-weight: 600; }

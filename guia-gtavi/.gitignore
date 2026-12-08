@@ -1,3 +1,6 @@
 # Páginas web originales descargadas: se regeneran con los scripts y son contenido de terceros
 fuentes/*.html
 fuentes/html/
+imagenes/*/
+imagenes/*.tsv
+fuentes/texto/*/*.json

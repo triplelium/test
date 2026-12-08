@@ -251,7 +251,7 @@ ul.check, .check ul { list-style: none; padding-left: 6mm; }
 .check li::before { width: 2.6mm; height: 2.6mm; top: 1mm; left: -5.5mm; background: #fff; border: .4mm solid var(--rosa); border-radius: .6mm; transform: none; }
 
 /* ------------------------------------------------------------- tablas */
-table { width: 100%; border-collapse: collapse; margin: 2mm 0 4.5mm; font-size: 8.8pt; break-inside: avoid; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4.5mm; font-size: 8.8pt; break-inside: auto; }
 thead { display: table-header-group; }
 th {
   background: var(--marino); color: #fff; font-family: 'Barlow Condensed'; font-weight: 700; text-transform: uppercase;
@@ -272,3 +272,8 @@ td:first-child { font-weight: 600; color: var(--marino); }
 /* Recuadros, columnas y tablas nunca se solapan con una imagen flotante */
 .caja, .columnas, table, h2 { clear: both; }
 h2, h3 { break-after: avoid; page-break-after: avoid; }
+
+/* Trucos: combinaciones de cruceta y efecto bajo el nombre */
+.cruceta { white-space: nowrap; font-weight: 700; color: var(--marino); letter-spacing: .4mm; font-size: 9.5pt; }
+.efecto { font-size: 7.6pt; color: var(--gris); font-style: italic; }
+table.corta { break-inside: avoid; }

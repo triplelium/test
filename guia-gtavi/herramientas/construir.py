@@ -106,6 +106,13 @@ def html_capitulo(meta, cuerpo, toc):
         return f'<h2{m.group(1)} id="{hid}">{m.group(2)}</h2>'
     contenido = re.sub(r'<h2([^>]*)>(.*?)</h2>', h2, contenido)
 
+    # Las tablas largas pueden partirse entre páginas (repiten cabecera);
+    # las cortas se mantienen enteras.
+    def tabla(m):
+        corta = m.group(0).count('<tr') <= 10
+        return m.group(0).replace('<table>', '<table class="corta">', 1) if corta else m.group(0)
+    contenido = re.sub(r'<table>.*?</table>', tabla, contenido, flags=re.S)
+
     fondo = ''
     if meta.get('portadilla'):
         p = os.path.join(IMG, meta['portadilla'])

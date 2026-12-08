@@ -193,9 +193,18 @@ ol > li::before {
 .fig { margin: 2mm 0 4mm; break-inside: avoid; }
 .fig img { width: 100%; border-radius: 2.5mm; border: .6mm solid var(--marino); display: block; }
 .fig figcaption { font-size: 7.8pt; color: var(--gris); font-style: italic; margin-top: 1.2mm; line-height: 1.3; }
+.fig img { break-after: avoid; page-break-after: avoid; }
+.fig figcaption { break-before: avoid; page-break-before: avoid; }
 .fig.ancha img { max-height: 105mm; object-fit: cover; }
 .fig.der { float: right; width: 46%; margin: 1mm 0 3mm 5mm; }
 .fig.izq { float: left; width: 46%; margin: 1mm 5mm 3mm 0; }
+.fig.der, .fig.izq { position: relative; }
+/* En las flotantes el pie va sobre la imagen: así nunca se separa de ella al cambiar de página */
+.fig.der figcaption, .fig.izq figcaption {
+  position: absolute; left: .6mm; right: .6mm; bottom: .6mm; margin: 0;
+  background: rgba(26, 16, 51, .82); color: #fff; font-size: 7.2pt;
+  padding: 1.2mm 2mm; border-radius: 0 0 2mm 2mm;
+}
 .fig.media { width: 70%; margin-left: auto; margin-right: auto; }
 h2, h3 { clear: both; }
 
@@ -235,14 +244,14 @@ h2, h3 { clear: both; }
 .caja.ficha table { margin-top: 0; }
 .caja.ficha > *:not(.caja-titulo) { margin-left: 5mm; margin-right: 5mm; }
 .caja.columnas { columns: 2; column-gap: 7mm; padding: 0; break-inside: auto; }
-.caja.columnas ul, .caja.columnas p { break-inside: avoid; }
+.caja.columnas li, .caja.columnas p { break-inside: avoid; }
 
 /* casillas como en el ejemplo (listas de comprobación) */
 ul.check, .check ul { list-style: none; padding-left: 6mm; }
 .check li::before { width: 2.6mm; height: 2.6mm; top: 1mm; left: -5.5mm; background: #fff; border: .4mm solid var(--rosa); border-radius: .6mm; transform: none; }
 
 /* ------------------------------------------------------------- tablas */
-table { width: 100%; border-collapse: collapse; margin: 2mm 0 4.5mm; font-size: 8.8pt; break-inside: auto; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4.5mm; font-size: 8.8pt; break-inside: avoid; }
 thead { display: table-header-group; }
 th {
   background: var(--marino); color: #fff; font-family: 'Barlow Condensed'; font-weight: 700; text-transform: uppercase;

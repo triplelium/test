@@ -17,7 +17,7 @@ portadilla: eurogamer/gta-6-easter-eggs-lista-curiosidades-homenajes-referencias
 | Formato físico | Caja con código de descarga, sin disco |
 :::
 
-GTA VI es un mundo abierto de acción en tercera persona (con opción de primera persona) ambientado en el estado ficticio de **Leónida**, la versión de Rockstar de Florida. La historia es lineal en su conjunto, pero está salpicada de decisiones con consecuencias y de una relación de pareja que evoluciona según cómo juegues.
+GTA VI es un mundo abierto de acción en tercera persona (la primera persona existe, pero con limitaciones) ambientado en el estado ficticio de **Leónida**, la versión de Rockstar de Florida. La historia es lineal en su conjunto, pero está salpicada de decisiones con consecuencias y de una relación de pareja que evoluciona según cómo juegues.
 
 ### ¿Cuánto dura?
 

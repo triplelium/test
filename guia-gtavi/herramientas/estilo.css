@@ -277,3 +277,4 @@ h2, h3 { break-after: avoid; page-break-after: avoid; }
 .cruceta { white-space: nowrap; font-weight: 700; color: var(--marino); letter-spacing: .4mm; font-size: 9.5pt; }
 .efecto { font-size: 7.6pt; color: var(--gris); font-style: italic; }
 table.corta { break-inside: avoid; }
+.fuentes .url { color: var(--gris); font-size: 7.5pt; word-break: break-all; }

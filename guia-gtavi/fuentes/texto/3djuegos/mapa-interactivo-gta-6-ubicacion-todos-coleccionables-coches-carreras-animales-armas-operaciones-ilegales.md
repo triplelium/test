@@ -1,8 +1,0 @@
-TITULO: Mapa interactivo de GTA 6, ubicación de todos los coleccionables, coches y carreras, animales, armas y operaciones ilegales - Grand Theft Auto VI
-FUENTE: https://www.3djuegos.com/juegos/grand-theft-auto-vi/guias-y-trucos/mapa-interactivo-gta-6-ubicacion-todos-coleccionables-coches-carreras-animales-armas-operaciones-ilegales
-
-Como ya sabrás, Grand Theft Auto 6 tiene un mapa inmenso, el cual está a rebosar de contenido que descubrir en prácticamente cada esquina. Es por ello, que en esta guía te traemos un mapa interactivo que te facilitará mucho la vida a la hora de encontrar ciertos servicios, coches e incluso coleccionables, lo más tedioso de todo, sin duda alguna.
-## Mapa interactivo de Grand Theft Auto 6
-Este mapa creado por Mapgenie, además de tener la ubicación de literalmente todo lo que hay en el juego, también tenemos la opción de verlo de día o de noche. Los formatos que conocíamos en Grand Theft Auto 5 (Atlas, Satelital, Carretera y UV) por el momento no están disponibles, pero igual próximamente lo incluyen en este mapa, ya que es bastante útil.
-También, puedes filtrar según tus preferencias, y si te lías con tanto icono, siempre puedes hacer clic en la opción “Hide all” para hacer desaparecer todos los iconos y marcar desde la sección de la derecha lo que quieras encontrar, por no hablar de que también puedes marcar lo que ya hayas encontrado.
-Por último, te recordamos que si tienes alguna otra duda puedes consultar nuestra guía completa de Grand Theft Auto 6, donde encontrarás todo tipo de temas que resuelvan otras preguntas que tengas o te puedas llegar a plantear en el futuro, ya sea de objetos, animales, armas, misiones, etcétera.

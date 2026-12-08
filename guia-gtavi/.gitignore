@@ -7,3 +7,6 @@ fuentes/texto/*/*.json
 salida/*.pdf
 salida/*.html
 salida/*.json
+# Texto extraído de artículos de terceros: solo para uso local
+fuentes/texto/
+fuentes/portada-*.txt

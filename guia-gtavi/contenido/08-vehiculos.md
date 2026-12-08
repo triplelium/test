@@ -175,8 +175,6 @@ Hay seis guiños a los coches de Dom Toretto y Brian O'Conner, con otros nombres
 
 En el capítulo 3, en una casa de la esquina noreste de Cayo Lento (**Dolphin Drive**, la del buzón con forma de manatí), se celebra una fiesta: oirás la música. Entra y fíjate en la **fecha** del cuadro de un coche. Es el código del panel del garaje trasero: **092319**. Dentro espera el **Invetero Coquette Telaraña**, con localizador estándar: registrarlo cuesta 8 750 $ y venderlo da 11 200 $.
 
-![El Coquette Telaraña, escondido en un garaje de Cayo Lento](vandal/coche-de-spiderman-05.jpg){.der}
-
 ### El búnker de Freddie y los huracanes
 
 Las misiones de Freddie (capítulo 6) te dan el **Benefactor Dubsta de Freddie**. Ve con cuidado: el recinto está **minado** (usa Concentración cada pocos pasos o dispara a las minas de lejos) y te atacan **drones**. Al final se desata un **huracán**: viento, escombros volando y coches difíciles de controlar. Disfrútalo mientras dura, porque es un fenómeno muy poco frecuente.

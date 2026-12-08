@@ -87,7 +87,3 @@ Desvelar el mapa marca tiendas, actividades y muchos puntos de interés, pero no
 ### Puntos de interés de WAiNK
 
 Además de escanear coches, la app WAiNK registra **esculturas, curiosidades y puntos de interés** cuando los fotografías o los visitas. Completar esas listas forma parte del 100 %, y las tienes en el capítulo 11.
-
-:::consejo Un mapa interactivo a mano
-Si vas a por el 100 %, un mapa interactivo en el móvil o la tablet (como el de Map Genie) te ahorrará muchas horas: permite marcar lo que ya has encontrado y filtrar por tipo de coleccionable.
-:::

@@ -201,13 +201,9 @@ En el noroeste de Leonard hay un recinto con valla eléctrica y minas. Empuja co
 
 Un videojuego dentro del juego, de puzles al estilo indie, que pruebas en *Feng Shui*. Cada partida genera puzles distintos, así que **ten papel y lápiz a mano**.
 
-![El faro de Tenebrae Lux](eurogamer/gta-6-tenebrae-lux-walkthrough-guia-numero-telefono-codigo-todos-puzzles-00.jpg){.der}
-
 1. **Paneles de la playa.** Tres puzles: desliza las pirámides oscuras para destruir todas las piezas. Triángulo / Y reinicia.
 2. **El búnker.** La habitación se repite. Mira las fechas tachadas del calendario y apunta qué cambia en cada vuelta: llamadas, la letra griega del logotipo, el disco, el documento censurado, columnas romanas, personas en una foto… Cada cambio da un dígito. Ordénalos por fecha y marca el número de seis cifras en el teléfono.
 3. **El puente.** Relaciona los símbolos de los arcos (siete, uno de ellos en el suelo) con los objetos del poema, en orden. Cruza pisando los símbolos en esa secuencia; tres fallos reinician.
 4. **El faro.** Cruza siempre la puerta **más alejada** de las personas.
 
-:::consejo Final secreto
-Reúne las **nueve notas**, resuelve los acertijos opcionales del calendario, las notas y el puente, abre la puerta de la playa y, por último, termina el juego en **menos de 22 minutos**. No da recompensas: solo la satisfacción.
-:::
+**Final secreto:** reúne las **nueve notas**, resuelve los acertijos opcionales, abre la puerta de la playa y termina el juego en **menos de 22 minutos**. Sin premio: solo la satisfacción.

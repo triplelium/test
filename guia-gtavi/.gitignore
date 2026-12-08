@@ -4,3 +4,6 @@ fuentes/html/
 imagenes/*/
 imagenes/*.tsv
 fuentes/texto/*/*.json
+salida/*.pdf
+salida/*.html
+salida/*.json

@@ -70,7 +70,7 @@ GTA VI te pide decidir con frecuencia, pero la mayoría de las decisiones solo c
 | **Matar o perdonar a Arnold** | *¡Oye, Arnold!* (cap. 1) | Perdonarle: más tarde te compensa con unos **10 000 $**. |
 | **Droga pura o cortada** | *A elección del repartidor* (cap. 3) | La pura: la cortada solo trae pelea o la mitad del pago. Sin efectos a largo plazo. |
 | **Dar la estatua a Halifax** | *De dudosa procedencia* (cap. 3) | Dársela: recibes el **Crowex Chronograph del 72**, y sin entregarla la misión no avanza. |
-| **Kirk o el Mono Mofeta** | Misiones del Sr. Matorral (secundarias) | Disparar al Mono Mofeta tras elegir *Preguntar* y *Amenazar*, y luego *Tatuaje*: **10 000 $** extra. Si disparas a Kirk, te quedas con el Laird 350 del Sr. Matorral. |
+| **Kirk o el Mono Mofeta** | Misiones del Sr. Matorral (secundarias) | Disparar al Mono Mofeta tras elegir *Preguntar* y *Amenazar*, y luego *Tatuaje*: recompensa máxima (**hasta 10 000 $**). Si disparas a Kirk, te quedas con el Laird 350 del Sr. Matorral. |
 | **El oso polar** | Encuentro aleatorio en Vice City | No hay opción buena: lo liberes tú, lo libere el conductor o este atropelle a los manifestantes, alguien sale mal parado. |
 | **El golpe del cártel** | Capítulo 3 | Perfecto (150 000 $ y Nicole sobrevive) o imperfecto (100 000 $). |
 

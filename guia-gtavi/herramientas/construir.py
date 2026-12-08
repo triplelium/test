@@ -115,6 +115,9 @@ def html_capitulo(meta, cuerpo, toc):
         else:
             faltan.append(meta['portadilla'])
     entr = f'<p class="entradilla">{html.escape(meta.get("entradilla", ""))}</p>' if meta.get('entradilla') else ''
+    if meta.get('continuacion'):
+        toc.pop(next(i for i in range(len(toc) - 1, -1, -1) if toc[i][1] == cid and toc[i][0] == 'cap'))
+        return f'<section class="capitulo"><div class="titulo-corrido">{html.escape(titulo)}</div>{contenido}</section>'
     return f'''
 <section class="apertura" id="{cid}">
   {fondo}

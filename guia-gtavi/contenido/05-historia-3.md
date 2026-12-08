@@ -5,7 +5,7 @@ continuacion: si
 ---
 ## Capítulo 3: Vice City
 
-Por fin en la gran ciudad. Es el capítulo más largo de la historia (**24 misiones principales**) y gira en torno a un objetivo: preparar el atraco más ambicioso hasta ahora, **El golpe del cártel**. Por el camino conocerás a la mayoría de los peristas, contactos y amigos que te acompañarán el resto del juego.
+Por fin en la gran ciudad. Es el capítulo más largo de la historia (**26 misiones principales**) y gira en torno a un objetivo: preparar el atraco más ambicioso hasta ahora, **El golpe del cártel**. Por el camino conocerás a la mayoría de los peristas, contactos y amigos que te acompañarán el resto del juego.
 
 :::atencion Punto de no retorno del capítulo 3
 Aquí coinciden la última misión y el punto de no retorno: en cuanto empiezas **El golpe del cártel** ya no puedes parar hasta el capítulo 4. **Guarda manualmente** antes de empezar las misiones preparatorias del golpe; así podrás repetirlo si el resultado no te convence.
@@ -35,6 +35,8 @@ Aquí coinciden la última misión y el punto de no retorno: en cuanto empiezas 
 ### Nuevos contactos
 
 **Tyrone y Ven, gatito, gatito** (Jason). Busca a Charles en la **habitación 209**; el recibo que encuentras te lleva a un campamento. Charles no se puede salvar, pero a partir de aquí **Tyrone compra mercancía ilegal**.
+
+**Laboratorios de Arena de Gato.** Dook, de la gente de Tyrone, quiere sacar de las calles la droga sintética «arena de gato». Ve de noche, con máscara y silenciador: localiza la casa del laboratorio (sale humo y hay un tubo de extracción en una ventana) y **dispara a uno de los matraces** del centro para volarlo. Saca antes a los inconscientes. Después podrás destruir el resto de laboratorios de la ciudad por dinero (capítulo 6).
 
 **Intimando con Boobie** (Jason). Persecución en moto de agua y presentación de **Yasmani**, un nuevo perista.
 

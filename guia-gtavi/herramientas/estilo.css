@@ -259,3 +259,6 @@ td:first-child { font-weight: 600; color: var(--marino); }
 .fuentes h2 { font-family: 'Barlow Condensed'; font-weight: 800; font-style: italic; text-transform: uppercase; color: var(--rosa); font-size: 13pt; margin: 5mm 0 2mm; }
 .fuentes .lista-urls { columns: 2; column-gap: 7mm; }
 .fuentes .lista-urls p, .fuentes li { text-align: left; word-break: break-all; margin-bottom: 1mm; line-height: 1.3; }
+
+/* Recuadros, columnas y tablas nunca se solapan con una imagen flotante */
+.caja, .columnas, table, h2 { clear: both; }

@@ -73,6 +73,14 @@ window.Motores = (function () {
     return UI.insignia(Store.nombreIncidencia(x), Store.colorIncidencia(x));
   }
 
+  /** Chips pequeños «Desconectado» / «Desacoplado» si el estado lo pide. */
+  function chipsChecks(x) {
+    if (!Store.pideChecks(x)) return null;
+    return el('span', { class: 'chips-checks' },
+      el('span', { class: 'chip-check' + (x.desconectado ? ' si' : ''), text: (x.desconectado ? '✓ ' : '✗ ') + 'Desconectado' }),
+      el('span', { class: 'chip-check' + (x.desacoplado ? ' si' : ''), text: (x.desacoplado ? '✓ ' : '✗ ') + 'Desacoplado' }));
+  }
+
   /** Contenido del tooltip de un motor: incidencias activas y resueltas recientes. */
   function tipMotor(mesa, n, iso) {
     const e = Store.estadoMotor(mesa.id, n, iso);
@@ -83,6 +91,7 @@ window.Motores = (function () {
       el('span', {},
         el('strong', { text: Store.nombreIncidencia(x) }),
         x.descripcion ? ' — ' + x.descripcion : '',
+        Store.textoChecks(x) ? el('span', { class: 'tip-checks', text: ' [' + Store.textoChecks(x) + ']' }) : null,
         el('span', { class: 'tip-fecha', text: activa
           ? ` (desde ${Util.fmt(x.fechaInicio)}, ${Util.plural(Util.dias(x.fechaInicio, iso), 'día', 'días')})`
           : ` (${Util.fmt(x.fechaInicio)} → ${Util.fmt(x.fechaFin)})` })));
@@ -254,7 +263,7 @@ window.Motores = (function () {
           el('td', { class: 'col-check' }, UI.casilla(x.id, seleccion, pintar)),
           el('td', { text: mesa.nombre }),
           el('td', { class: 'num', text: String(x.motor) }),
-          el('td', {}, chipIncidencia(x)),
+          el('td', {}, chipIncidencia(x), chipsChecks(x)),
           el('td', { class: 'texto', text: x.descripcion || '—' }),
           el('td', { text: Util.fmt(x.fechaInicio) }),
           hayRango()
@@ -293,7 +302,7 @@ window.Motores = (function () {
           mesa ? mesa.nombre : x.mesaId,
           String(x.motor),
           { texto: Store.nombreIncidencia(x), color: Store.colorIncidencia(x) },
-          x.descripcion,
+          [x.descripcion, Store.textoChecks(x)].filter(Boolean).join('\n'),
           Util.fmt(x.fechaInicio),
           conClase
             ? (clases || []).map((c) => CLASES[c].texto + (c === 'resuelta' ? ' ' + Util.fmt(x.fechaFin) : '')).join(', ')
@@ -376,6 +385,17 @@ window.Motores = (function () {
         chipIncidencia(x),
         el('span', { text: `Desde ${Util.fmt(x.fechaInicio)} (${Util.plural(Util.dias(x.fechaInicio), 'día', 'días')})` })),
       x.descripcion ? el('p', { class: 'texto', text: x.descripcion }) : null,
+      Store.pideChecks(x) ? el('div', { class: 'checks-motor' },
+        ['desconectado', 'desacoplado'].map((k) => el('label', { class: 'check-linea' },
+          el('input', {
+            type: 'checkbox', checked: !!x[k],
+            onchange: (ev) => {
+              const marcado = ev.target.checked;
+              ev.target.checked = !marcado; // se aplica solo si se identifica
+              Auth.con(() => { Store.marcarChecks(x.id, { [k]: marcado }); UI.toast((k === 'desconectado' ? 'Desconectado' : 'Desacoplado') + (marcado ? ': sí' : ': no')); });
+            },
+          }),
+          k === 'desconectado' ? ' Desconectado' : ' Desacoplado'))) : null,
       x.notas ? el('p', { class: 'texto muted', text: 'Notas: ' + x.notas }) : null,
       UI.firma(x),
       el('div', { class: 'acciones' },
@@ -392,6 +412,7 @@ window.Motores = (function () {
         el('span', { text: `${Util.fmt(x.fechaInicio)} → ${Util.fmt(x.fechaFin)}` }),
         el('span', { class: 'muted', text: Util.plural(Util.dias(x.fechaInicio, x.fechaFin), 'día', 'días') })),
       x.descripcion ? el('p', { class: 'texto', text: x.descripcion }) : null,
+      Store.textoChecks(x) ? el('p', { class: 'muted', text: Store.textoChecks(x) }) : null,
       x.notas ? el('p', { class: 'texto muted', text: 'Notas: ' + x.notas }) : null,
       x.notasReparacion ? el('p', { class: 'texto muted', text: 'Reparación: ' + x.notasReparacion }) : null,
       UI.firma(x, x.cerrado ? `resuelta${x.cerradoPor ? ' por ' + x.cerradoPor : ''} el ${Util.fmtTsHora(x.cerrado)}` : null),
@@ -449,9 +470,16 @@ window.Motores = (function () {
       wrapSub.hidden = !subs.length;
       pintarMuestra();
     }
+    const chkDescon = el('input', { type: 'checkbox', id: 'incDesconectado', checked: !!(x && x.desconectado) });
+    const chkDesaco = el('input', { type: 'checkbox', id: 'incDesacoplado', checked: !!(x && x.desacoplado) });
+    const wrapChecks = el('fieldset', { class: 'checks-motor' },
+      el('legend', { text: 'Situación del motor' }),
+      el('label', { class: 'check-linea' }, chkDescon, ' Desconectado'),
+      el('label', { class: 'check-linea' }, chkDesaco, ' Desacoplado'));
     function pintarMuestra() {
       const tmp = { categoriaId: selCat.value, subId: selSub.value };
       UI.llenar(muestra, UI.insignia(Store.nombreIncidencia(tmp), Store.colorIncidencia(tmp)));
+      wrapChecks.hidden = !Store.pideChecks(tmp);
     }
     selCat.addEventListener('change', () => rellenarSub(''));
     selSub.addEventListener('change', pintarMuestra);
@@ -473,6 +501,7 @@ window.Motores = (function () {
         el('p', { class: 'muted', text: Store.nombreMotor(mesaId, n) }),
         el('div', { class: 'rejilla-form' }, el('label', {}, 'Estado', selCat), wrapSub),
         el('p', { class: 'muestra' }, 'Se verá así: ', muestra),
+        wrapChecks,
         el('label', {}, 'Descripción del problema', desc),
         similares,
         el('label', {}, 'Fecha de inicio', fecha),
@@ -484,6 +513,8 @@ window.Motores = (function () {
         const datos = {
           id: x ? x.id : null, mesaId, motor: n, categoriaId: selCat.value, subId: selSub.value,
           descripcion: desc.value.trim(), fechaInicio: fecha.value, notas: notas.value.trim(),
+          desconectado: !wrapChecks.hidden && chkDescon.checked,
+          desacoplado: !wrapChecks.hidden && chkDesaco.checked,
         };
         if (!datos.descripcion) return UI.error(err, 'Escribe una descripción del problema.', desc);
         if (!Util.esFechaISO(datos.fechaInicio)) return UI.error(err, 'Indica una fecha de inicio válida.', fecha);

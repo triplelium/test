@@ -8,6 +8,9 @@
  *  - «Abrir en Outlook (solo texto)»: abre el correo con el texto ya escrito.
  *  - «Copiar con formato» y «Copiar texto».
  *
+ * Por defecto se abre Outlook web (outlook.cloud.microsoft) en una pestaña nueva;
+ * en Ajustes → Correo se puede cambiar a la aplicación de escritorio (mailto).
+ *
  * Correo.abrir({ asunto, intro, bloques: [{ titulo, columnas: [..], filas: [[celda, ..]] }] })
  * Una celda puede ser texto o { texto, color } (se muestra como etiqueta de color).
  */
@@ -15,7 +18,8 @@ window.Correo = (function () {
   'use strict';
 
   const { el } = window.UI;
-  const LIMITE_MAILTO = 1800;
+  // Por encima de estos caracteres el texto podría cortarse al pasarlo en el enlace.
+  const LIMITE = { escritorio: 1800, web: 6000 };
   const OTRO = '__otro__';
 
   const textoCelda = (c) => (c && typeof c === 'object' ? c.texto : c == null ? '' : String(c));
@@ -67,8 +71,30 @@ window.Correo = (function () {
     return 'mailto:' + encodeURIComponent(m.para.trim()).replace(/%40/g, '@').replace(/%2C/gi, ',').replace(/%3B/gi, ';') + '?' + q.join('&');
   }
 
-  function abrirEnlace(url) {
-    const a = el('a', { href: url });
+  /** Enlace de Outlook web para un correo nuevo (to, cc, subject, body). */
+  function enlaceWeb(m, cuerpo) {
+    const q = ['to=' + encodeURIComponent(m.para.trim().replace(/\s*[;,]\s*/g, ';'))];
+    if (m.cc.trim()) q.push('cc=' + encodeURIComponent(m.cc.trim().replace(/\s*[;,]\s*/g, ';')));
+    q.push('subject=' + encodeURIComponent(m.asunto));
+    if (cuerpo) q.push('body=' + encodeURIComponent(cuerpo));
+    const base = Store.ajustes().correoWeb;
+    return base + (base.includes('?') ? '&' : '?') + q.join('&');
+  }
+
+  const esWeb = () => Store.ajustes().correoModo !== 'escritorio';
+  const nombreDestino = () => (esWeb() ? 'Outlook web' : 'Outlook');
+
+  /** Abre el correo nuevo en Outlook web (pestaña nueva) o en la aplicación de escritorio. */
+  function abrirCorreo(m, cuerpo) {
+    if (esWeb()) {
+      // Sin 'noopener' en las opciones: con él window.open devuelve siempre null
+      // y no se podría saber si el navegador bloqueó la ventana.
+      const w = window.open(enlaceWeb(m, cuerpo), '_blank');
+      if (w) w.opener = null;
+      else UI.toast('El navegador ha bloqueado la ventana nueva: permite las ventanas emergentes para esta página');
+      return;
+    }
+    const a = el('a', { href: mailto(m, cuerpo) });
     document.body.append(a);
     a.click();
     a.remove();
@@ -95,8 +121,8 @@ window.Correo = (function () {
     function actualizar() {
       vista.innerHTML = htmlCorreo(m); // HTML generado aquí con todo el texto escapado
       const n = textoCorreo(m).length;
-      cuentaTexto.textContent = n > LIMITE_MAILTO
-        ? `El mensaje es largo (${n} caracteres): «Abrir en Outlook (solo texto)» podría cortarlo. Usa «Copiar y abrir Outlook».`
+      cuentaTexto.textContent = n > LIMITE[esWeb() ? 'web' : 'escritorio']
+        ? `El mensaje es largo (${n} caracteres): «Abrir en ${nombreDestino()} (solo texto)» podría cortarlo. Usa «Copiar y abrir ${nombreDestino()}».`
         : '';
       err.hidden = true;
     }
@@ -154,19 +180,19 @@ window.Correo = (function () {
     };
 
     const btnCopiarAbrir = el('button', {
-      type: 'button', class: 'btn', text: 'Copiar y abrir Outlook',
-      title: 'Copia el mensaje con formato y abre un correo nuevo: pega con Ctrl+V',
+      type: 'button', class: 'btn', text: 'Copiar y abrir ' + nombreDestino(),
+      title: 'Copia el mensaje con formato y abre un correo nuevo' + (esWeb() ? ' en Outlook web (pestaña nueva)' : '') + ': pega con Ctrl+V',
       onclick: async () => {
         if (!datos()) return;
         const ok = await UI.copiar(htmlCorreo(m), textoCorreo(m));
-        abrirEnlace(mailto(m, ''));
-        UI.toast(ok ? 'Mensaje copiado: pégalo en el correo con Ctrl+V' : 'No se pudo copiar; usa «Abrir en Outlook (solo texto)»');
+        abrirCorreo(m, '');
+        UI.toast(ok ? 'Mensaje copiado: pégalo en el cuerpo del correo con Ctrl+V' : `No se pudo copiar; usa «Abrir en ${nombreDestino()} (solo texto)»`);
         registrar();
       },
     });
     const btnTexto = el('button', {
-      type: 'button', class: 'btn secundario', text: 'Abrir en Outlook (solo texto)',
-      onclick: () => { if (!datos()) return; abrirEnlace(mailto(m, textoCorreo(m))); registrar(); },
+      type: 'button', class: 'btn secundario', text: `Abrir en ${nombreDestino()} (solo texto)`,
+      onclick: () => { if (!datos()) return; abrirCorreo(m, textoCorreo(m)); registrar(); },
     });
     const btnCopiarFormato = el('button', {
       type: 'button', class: 'btn ghost', text: 'Copiar con formato',
@@ -207,5 +233,5 @@ window.Correo = (function () {
     actualizar();
   }
 
-  return { abrir, htmlCorreo, textoCorreo };
+  return { abrir, htmlCorreo, textoCorreo, enlaceWeb };
 })();

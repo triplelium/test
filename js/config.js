@@ -40,6 +40,8 @@ window.APP_CONFIG = {
     },
     {
       id: 'fuera', nombre: 'Fuera de servicio', color: '#c62828',
+      // Pide marcar si el motor está desconectado y/o desacoplado.
+      checks: true,
       sub: [
         { id: 'esperando-material', nombre: 'Esperando material', color: '' },
         { id: 'en-reparacion', nombre: 'En reparación', color: '' },
@@ -73,6 +75,9 @@ window.APP_CONFIG = {
 
   // Búsqueda en SharePoint: se añade el texto del buscador codificado.
   sharePointBusqueda: 'https://arcelormittal.sharepoint.com/_layouts/15/search.aspx?q=',
+
+  // Outlook web: dirección para abrir un correo nuevo (se añaden to, cc, subject y body).
+  correoWeb: 'https://outlook.cloud.microsoft/mail/deeplink/compose',
 
   // Aviso de copia de seguridad pasados estos días desde la última.
   diasAvisoCopia: 30,

@@ -239,7 +239,6 @@ window.Averias = (function () {
       causa: el('textarea', { rows: '2', value: a ? a.causa : '' }),
       solucion: el('textarea', { rows: '3', value: a ? a.solucion : '' }),
       etiquetas: el('input', { type: 'text', value: a ? a.etiquetas.join(', ') : '', placeholder: 'p. ej. rodamiento, encoder, turno noche' }),
-      enlaces: el('textarea', { rows: '2', value: a ? a.enlaces.join('\n') : '', placeholder: 'https://…' }),
     };
     const sugeridas = el('div', { class: 'chips' });
     const caja = el('div', { class: 'similares', 'aria-live': 'polite', hidden: true });
@@ -281,13 +280,11 @@ window.Averias = (function () {
         el('label', {}, 'Solución aplicada', f.solucion),
         el('label', {}, 'Etiquetas (separadas por comas)', f.etiquetas),
         sugeridas,
-        el('label', {}, 'Enlaces a documentos de SharePoint (uno por línea)', f.enlaces),
         a ? UI.firma(a) : null,
         err,
       ],
       pie: [UI.botonCancelar(), el('button', { type: 'submit', class: 'btn', text: 'Guardar avería' })],
       alEnviar: () => {
-        const enlaces = f.enlaces.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         const etiquetas = [];
         for (const x of f.etiquetas.value.split(',').map((s) => s.trim()).filter(Boolean)) {
           if (!etiquetas.some((y) => Util.norm(y) === Util.norm(x))) etiquetas.push(x);
@@ -295,8 +292,6 @@ window.Averias = (function () {
         if (!Util.esFechaISO(f.fecha.value)) return UI.error(err, 'Indica una fecha válida.', f.fecha);
         if (!f.zona.value.trim()) return UI.error(err, 'Indica la zona de la avería.', f.zona);
         if (!f.sintoma.value.trim() && !f.solucion.value.trim()) return UI.error(err, 'Escribe al menos el síntoma o la solución.', f.sintoma);
-        const malo = enlaces.findIndex((u) => !Util.esEnlace(u));
-        if (malo >= 0) return UI.error(err, `El enlace de la línea ${malo + 1} no es válido: debe empezar por https:// y no tener espacios.`, f.enlaces);
         // Usa la forma ya escrita de una zona existente (evita «mesa 7» y «Mesa 7»).
         const zonaExistente = zonasConocidas().find((z) => z.clave === Util.norm(f.zona.value.trim()));
         d.close();
@@ -310,7 +305,7 @@ window.Averias = (function () {
           causa: f.causa.value.trim(),
           solucion: f.solucion.value.trim(),
           etiquetas,
-          enlaces,
+          enlaces: a ? a.enlaces : [], // los enlaces antiguos se conservan
         });
         UI.toast(a ? 'Avería actualizada' : 'Avería registrada');
       },

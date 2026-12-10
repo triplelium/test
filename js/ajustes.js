@@ -180,6 +180,9 @@ window.Ajustes = (function () {
               usos && Store.categoria(c.id)
                 ? el('span', { class: 'muted pequeno', title: 'Para quitarlo, cambia antes de estado esas incidencias', text: `${Util.plural(usos, 'incidencia', 'incidencias')}: no se puede quitar` })
                 : UI.botonBorrar('Quitar', () => { b.splice(i, 1); re(); }, { pequeno: true }))),
+        base ? null : el('label', { class: 'check-linea pequeno' },
+          el('input', { type: 'checkbox', checked: !!c.checks, onchange: (e) => { c.checks = e.target.checked; re(); } }),
+          ' Pedir si el motor está desconectado / desacoplado'),
         base ? null : el('div', { class: 'subcats' },
           el('span', { class: 'campo-nombre', text: 'Subcategorías' }),
           c.sub.length ? el('ul', {}, c.sub.map((s, j) => {
@@ -222,13 +225,13 @@ window.Ajustes = (function () {
               const nueva = b.find((x) => x.id === c.id);
               for (const s of c.sub) if (!nueva || !nueva.sub.some((y) => y.id === s.id)) Store.quitarSubDeIncidencias(c.id, s.id);
             }
-            const lista = b.map((c) => ({ id: c.id, nombre: c.nombre.trim(), color: c.color, sub: c.sub.map((s) => ({ id: s.id, nombre: s.nombre.trim(), color: s.color })) }));
+            const lista = b.map((c) => ({ id: c.id, nombre: c.nombre.trim(), color: c.color, checks: !!c.checks, sub: c.sub.map((s) => ({ id: s.id, nombre: s.nombre.trim(), color: s.color })) }));
             aj.cat = null;
             Store.setCategorias(lista);
             UI.toast('Estados guardados');
           },
         }),
-        el('button', { type: 'button', class: 'btn ghost', text: '+ Añadir estado', onclick: () => { b.push({ id: 'cat-' + Util.uid(), nombre: '', color: '#6a1b9a', sub: [] }); re(); } }),
+        el('button', { type: 'button', class: 'btn ghost', text: '+ Añadir estado', onclick: () => { b.push({ id: 'cat-' + Util.uid(), nombre: '', color: '#6a1b9a', checks: false, sub: [] }); re(); } }),
         el('button', { type: 'button', class: 'btn ghost', text: 'Descartar cambios', disabled: !cambiado, onclick: () => { aj.cat = null; re(); } }),
         el('button', {
           type: 'button', class: 'btn ghost', text: 'Valores por defecto', title: 'Carga los estados de js/config.js (hay que guardar después)',
@@ -374,12 +377,20 @@ window.Ajustes = (function () {
     }
     pintar();
     const firma = el('textarea', { rows: '3', value: Store.ajustes().firma, placeholder: 'Si lo dejas vacío: «Un saludo,» y tu nombre de usuario' });
+    const modo = el('select', {},
+      el('option', { value: 'web', text: 'Outlook web (navegador)' }),
+      el('option', { value: 'escritorio', text: 'Aplicación de correo del equipo (Outlook de escritorio)' }));
+    modo.value = Store.ajustes().correoModo;
+    const web = el('input', { type: 'url', value: Store.ajustes().correoWeb, placeholder: C.correoWeb });
     return panel('Correo',
       nota('Destinatarios que aparecen al preparar un correo. El predeterminado sale el primero.'),
       el('div', { class: 'tabla-wrap' }, el('table', { class: 'tabla' },
         el('thead', {}, el('tr', {}, ['Nombre', 'Correo', 'Predeterminado', ''].map((t) => el('th', { text: t })))), cuerpo)),
       el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'btn ghost pequeno', text: '+ Añadir destinatario', onclick: () => { dest.push({ id: Util.uid(), nombre: '', email: '', predeterminado: !dest.length }); pintar(); } })),
       el('label', {}, 'Despedida y firma', firma),
+      el('label', {}, 'Abrir los correos en', modo),
+      el('label', {}, 'Dirección de Outlook web para correo nuevo', web),
+      nota('Normalmente no hace falta cambiarla. Si tu empresa usa otra dirección (por ejemplo outlook.office.com), cámbiala aquí.'),
       err,
       el('div', { class: 'acciones' }, el('button', {
         type: 'button', class: 'btn', text: 'Guardar correo',
@@ -390,8 +401,10 @@ window.Ajustes = (function () {
           if (malo) return UI.error(err, `El correo «${malo.email}» no es válido.`);
           if (lista.some((d) => !d.nombre)) return UI.error(err, 'Pon un nombre a cada destinatario.');
           if (lista.length && !lista.some((d) => d.predeterminado)) lista[0].predeterminado = true;
+          const url = web.value.trim() || C.correoWeb;
+          if (!/^https:\/\/\S+$/i.test(url)) return UI.error(err, 'La dirección de Outlook web debe empezar por https://', web);
           err.hidden = true;
-          Store.setAjustes({ destinatarios: lista, firma: firma.value }, 'Ajustes de correo cambiados');
+          Store.setAjustes({ destinatarios: lista, firma: firma.value, correoModo: modo.value, correoWeb: url }, 'Ajustes de correo cambiados');
           UI.toast('Ajustes de correo guardados');
         },
       })));
@@ -503,11 +516,12 @@ window.Ajustes = (function () {
   function exportarIncidencias() {
     const lista = Store.incidencias().slice().sort((a, b) => b.fechaInicio.localeCompare(a.fechaInicio));
     UI.descargarCSV(`incidencias-${Util.hoyISO()}.csv`,
-      ['Mesa', 'Motor', 'Estado', 'Subcategoría', 'Descripción', 'Inicio', 'Fin', 'Activa', 'Notas', 'Reparación', 'Creada por', 'Modificada por', 'Resuelta por'],
+      ['Mesa', 'Motor', 'Estado', 'Subcategoría', 'Descripción', 'Inicio', 'Fin', 'Activa', 'Desconectado', 'Desacoplado', 'Notas', 'Reparación', 'Creada por', 'Modificada por', 'Resuelta por'],
       lista.map((x) => {
         const m = Store.mesa(x.mesaId), c = Store.categoria(x.categoriaId), s = Store.subcategoria(x.categoriaId, x.subId);
         return [m ? m.nombre : x.mesaId, x.motor, c ? c.nombre : x.categoriaId, s ? s.nombre : '', x.descripcion,
-          Util.fmt(x.fechaInicio), x.fechaFin ? Util.fmt(x.fechaFin) : '', x.fechaFin ? 'No' : 'Sí', x.notas, x.notasReparacion,
+          Util.fmt(x.fechaInicio), x.fechaFin ? Util.fmt(x.fechaFin) : '', x.fechaFin ? 'No' : 'Sí',
+          Store.pideChecks(x) ? (x.desconectado ? 'Sí' : 'No') : '', Store.pideChecks(x) ? (x.desacoplado ? 'Sí' : 'No') : '', x.notas, x.notasReparacion,
           x.creadoPor, x.modificadoPor, x.cerradoPor];
       }));
   }

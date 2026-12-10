@@ -71,6 +71,9 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
 - La ficha de un motor permite:
   - añadir incidencias (estado, subcategoría, descripción, fecha y notas);
   - editarlas, marcarlas como resueltas, reabrirlas o borrarlas;
+  - si el motor está **fuera de servicio**, marcar si está **desconectado** y/o
+    **desacoplado**. Se puede cambiar en cualquier momento desde la ficha, y se ve en
+    la tabla, en el recuadro al pasar el ratón y en los correos;
   - mientras escribes la descripción, ver las averías parecidas ya registradas.
 - **📅 Filtro por fechas:**
   - Eliges un día o un rango en el calendario. Los días con cambios llevan un punto.
@@ -83,8 +86,9 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
 **Averías**
 - Es un registro de averías y soluciones para consultarlo cuando vuelvan a pasar, y
   es **independiente** del estado de los motores.
-- Cada avería guarda fecha, zona, equipo, tipo, síntoma, causa, solución, etiquetas y
-  enlaces a SharePoint.
+- Cada avería guarda fecha, zona, equipo, tipo, síntoma, causa, solución y etiquetas.
+  Las averías antiguas que tenían enlaces a SharePoint los conservan y los siguen
+  mostrando.
 - Hay un buscador (sin distinguir mayúsculas ni acentos) y filtros por zona, tipo,
   etiqueta y fechas.
 - Al escribir una avería nueva aparecen debajo las parecidas ya registradas, con su
@@ -111,11 +115,16 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   - cambiar el asunto y los textos;
   - quitar líneas y añadir comentarios.
 - Para enviarlo:
-  - **Copiar y abrir Outlook** copia el mensaje con tablas y colores y abre un correo
-    nuevo con el destinatario y el asunto puestos. Solo hay que pegar (Ctrl+V) y enviar.
-  - **Abrir en Outlook (solo texto)** abre el correo con el texto ya escrito, sin
+  - **Copiar y abrir Outlook web** copia el mensaje con tablas y colores y abre en una
+    pestaña nueva un correo de **Outlook web** (outlook.cloud.microsoft) con el
+    destinatario y el asunto puestos. Solo hay que pegar (Ctrl+V) y enviar.
+  - **Abrir en Outlook web (solo texto)** abre el correo con el texto ya escrito, sin
     formato. Si el mensaje es muy largo, puede cortarse.
+  - Si el navegador bloquea la pestaña nueva, hay que permitir las ventanas emergentes
+    para esta página.
 - El correo de Piriz y los demás destinatarios se configuran en **Ajustes → Correo**.
+  Ahí también se puede volver a la aplicación de escritorio de Outlook o cambiar la
+  dirección de Outlook web.
 
 **Ajustes** (solo administradores)
 - **Usuarios y claves.**
@@ -123,11 +132,13 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   - nombre y color de cada estado, y su orden de gravedad;
   - añadir y quitar estados;
   - añadir y quitar subcategorías de cada estado, cada una con su propio color o con
-    el del estado.
+    el del estado;
+  - elegir qué estados preguntan si el motor está desconectado / desacoplado (por
+    defecto, «Fuera de servicio»).
 - **Mesas:** nombre, número de motores y orden. Si al reducir quedan fuera motores con
   incidencias, avisa antes de guardar (los datos no se borran).
 - **Listas:** tipos de avería y unidades del almacén.
-- **Correo:** destinatarios y firma.
+- **Correo:** destinatarios, firma, y si se abre Outlook web o la aplicación de escritorio.
 - **General:** título, minutos de sesión, aviso de copia de seguridad y búsqueda de
   SharePoint.
 - **Copias de seguridad** y exportación a Excel de averías, incidencias y almacén.

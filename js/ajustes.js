@@ -51,7 +51,7 @@ window.Ajustes = (function () {
     const lista = Store.usuarios().slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const admins = lista.filter((x) => x.admin).length;
     return panel('Usuarios y claves',
-      nota('Cada cambio queda firmado con el nombre del usuario que lo hace. Los administradores pueden entrar en Ajustes. ' +
+      nota('Cada cambio queda firmado con el nombre del usuario que lo hace. Todos los usuarios pueden añadir, editar y resolver incidencias y añadir averías; solo los administradores pueden borrarlas y cambiar los Ajustes. ' +
         'Sin servidor no hay seguridad real: la clave evita cambios por descuido y deja constancia de quién los hizo.'),
       el('div', { class: 'tabla-wrap' }, el('table', { class: 'tabla' },
         el('thead', {}, el('tr', {}, ['Nombre', 'Administrador', 'Alta', ''].map((t) => el('th', { text: t })))),
@@ -484,6 +484,7 @@ window.Ajustes = (function () {
           el('li', { text: `${imp.activas} incidencias activas y ${imp.resueltas} resueltas` }),
           el('li', { text: `${imp.averias} averías` }),
           el('li', { text: `${imp.almacen} líneas de almacén` }),
+          el('li', { text: `${imp.acotados} acotados con ${imp.acotadoMotores} motores` }),
           el('li', { text: `${imp.usuarios} usuarios` + (imp.usuarios ? ' (con sus claves)' : ' — tendrás que crear el primero otra vez') })),
         el('p', { text: 'Al restaurar se sustituyen TODOS los datos actuales de este navegador, usuarios incluidos. Si no estás seguro, descarga antes una copia de los datos actuales.' }),
         el('div', { class: 'acciones' }, btn,
@@ -510,7 +511,8 @@ window.Ajustes = (function () {
       el('div', { class: 'acciones' },
         csv('Averías', () => !Store.averias().length, Averias.exportarCSV),
         csv('Incidencias de motores', () => !Store.incidencias().length, exportarIncidencias),
-        csv('Almacén', () => !Store.almacen().length, Almacen.exportarCSV)));
+        csv('Almacén', () => !Store.almacen().length, Almacen.exportarCSV),
+        csv('Acotados', () => !Store.acotadoMotores().length, Acotados.exportarCSV)));
   }
 
   function exportarIncidencias() {
@@ -528,7 +530,7 @@ window.Ajustes = (function () {
 
   /* ----------------------------------------------------------- actividad */
 
-  const AMBITOS = { incidencia: 'Motores', averia: 'Averías', almacen: 'Almacén', ajustes: 'Ajustes', correo: 'Correo' };
+  const AMBITOS = { incidencia: 'Motores', averia: 'Averías', almacen: 'Almacén', acotado: 'Acotado', ajustes: 'Ajustes', correo: 'Correo' };
 
   function seccionActividad() {
     const destino = el('div', { class: 'tabla-wrap' });
@@ -583,6 +585,7 @@ window.Ajustes = (function () {
         el('li', { text: `${Store.incidencias().filter(Store.activa).length} incidencias activas y ${Store.incidencias().filter((x) => !Store.activa(x)).length} resueltas` }),
         el('li', { text: Util.plural(Store.averias().length, 'avería registrada', 'averías registradas') }),
         el('li', { text: `${Store.almacen().length} líneas de almacén (${Store.almacen().filter((x) => !x.recibido).length} pendientes)` }),
+        el('li', { text: `${Store.acotados().length} acotados con ${Store.acotadoMotores().length} motores` }),
         el('li', { text: Util.plural(Store.usuarios().length, 'usuario', 'usuarios') }),
         el('li', { text: `Tamaño en el navegador: ${tam}` })),
       nota('Se guardan en el almacenamiento local de este navegador y este usuario de Windows. ' +

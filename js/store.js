@@ -176,6 +176,8 @@
       incidencias: [],
       averias: [],
       almacen: [],
+      acotados: [],
+      acotadoMotores: [],
       usuarios: [],
       recuperacion: null,
       actividad: [],
@@ -306,6 +308,8 @@
     });
     lista('averias', 'averías', (x, i) => { if (!Util.esFechaISO(x.fecha)) err(`Avería ${i + 1}: fecha no válida.`); });
     lista('almacen', 'material del almacén', (x, i) => { if (typeof x.nombre !== 'string') err(`Material ${i + 1}: falta el nombre.`); });
+    lista('acotados', 'acotados', (x, i) => { if (typeof x.nombre !== 'string') err(`Acotado ${i + 1}: falta el nombre.`); });
+    lista('acotadoMotores', 'motores de acotados', (x, i) => { if (typeof x.acotadoId !== 'string') err(`Motor de acotado ${i + 1}: falta el acotado.`); });
     lista('usuarios', 'usuarios', (x, i) => {
       if (typeof x.nombre !== 'string' || typeof x.hash !== 'string' || typeof x.sal !== 'string') err(`Usuario ${i + 1}: formato no válido.`);
     });
@@ -412,6 +416,27 @@
         modificado: ts(x.modificado),
         modificadoPor: str(x.modificadoPor),
       })),
+      acotados: arr(d.acotados).map((a) => ({
+        id: a.id,
+        nombre: str(a.nombre).trim() || '(sin nombre)',
+        notas: str(a.notas),
+        creado: ts(a.creado) || Date.now(),
+        creadoPor: str(a.creadoPor),
+        modificado: ts(a.modificado),
+        modificadoPor: str(a.modificadoPor),
+      })),
+      acotadoMotores: arr(d.acotadoMotores).filter((x) => arr(d.acotados).some((a) => a.id === x.acotadoId)).map((x) => ({
+        id: x.id,
+        acotadoId: x.acotadoId,
+        zona: str(x.zona).trim(),
+        posicion: Number.isInteger(x.posicion) && x.posicion > 0 ? x.posicion : null,
+        identificacion: str(x.identificacion).trim(),
+        notas: str(x.notas),
+        creado: ts(x.creado) || Date.now(),
+        creadoPor: str(x.creadoPor),
+        modificado: ts(x.modificado),
+        modificadoPor: str(x.modificadoPor),
+      })),
       usuarios: arr(d.usuarios).map((u) => ({
         id: u.id, nombre: str(u.nombre).trim(), hash: u.hash, sal: u.sal, admin: !!u.admin, creado: ts(u.creado) || Date.now(),
       })),
@@ -471,7 +496,7 @@
   }
 
   function tieneDatos() {
-    return state.averias.length > 0 || state.incidencias.length > 0 || state.almacen.length > 0;
+    return state.averias.length > 0 || state.incidencias.length > 0 || state.almacen.length > 0 || state.acotadoMotores.length > 0;
   }
 
   function guardar() {
@@ -750,6 +775,87 @@
     return guardar();
   }
 
+  /* --- acotados */
+
+  const acotados = () => state.acotados;
+  const acotado = (id) => state.acotados.find((a) => a.id === id) || null;
+  const acotadoMotores = (acotadoId) => (acotadoId ? state.acotadoMotores.filter((x) => x.acotadoId === acotadoId) : state.acotadoMotores);
+  const motorAcotado = (id) => state.acotadoMotores.find((x) => x.id === id) || null;
+
+  /** «Mesa 7 · Motor 3 (nº serie)». */
+  function textoMotorAcotado(x) {
+    const nombre = (x.posicion ? 'Motor ' + x.posicion : 'Motor') + (x.identificacion ? ` (${x.identificacion})` : '');
+    return (x.zona ? x.zona + ' · ' : '') + nombre;
+  }
+
+  function guardarAcotado({ id, nombre, notas }) {
+    let a = id ? acotado(id) : null;
+    if (a) {
+      const antes = a.nombre;
+      Object.assign(a, { nombre, notas, modificado: Date.now(), modificadoPor: autor });
+      registrar('acotado', 'edición', antes === nombre ? nombre : `${antes} → ${nombre}`, a.id);
+    } else {
+      a = { id: Util.uid(), nombre, notas, creado: Date.now(), creadoPor: autor, modificado: null, modificadoPor: '' };
+      state.acotados.push(a);
+      registrar('acotado', 'alta', nombre, a.id);
+    }
+    guardar();
+    return a;
+  }
+
+  /** Borra un acotado y los motores que tenga dentro. */
+  function borrarAcotado(id) {
+    const a = acotado(id);
+    if (!a) return true;
+    const n = acotadoMotores(id).length;
+    registrar('acotado', 'borrado', a.nombre + (n ? ` (con ${n} motores)` : ''), a.id);
+    state.acotadoMotores = state.acotadoMotores.filter((x) => x.acotadoId !== id);
+    state.acotados = state.acotados.filter((x) => x.id !== id);
+    return guardar();
+  }
+
+  function guardarMotorAcotado(datos) {
+    const ahora = Date.now();
+    const campos = {
+      acotadoId: datos.acotadoId, zona: datos.zona, posicion: datos.posicion || null,
+      identificacion: datos.identificacion, notas: datos.notas,
+    };
+    let x = datos.id ? motorAcotado(datos.id) : null;
+    if (x) Object.assign(x, campos, { modificado: ahora, modificadoPor: autor });
+    else {
+      x = Object.assign({ id: Util.uid(), creado: ahora, creadoPor: autor, modificado: null, modificadoPor: '' }, campos);
+      state.acotadoMotores.push(x);
+    }
+    const ac = acotado(x.acotadoId);
+    registrar('acotado', datos.id ? 'edición' : 'alta', `${ac ? ac.nombre : ''}: ${textoMotorAcotado(x)}`, x.id);
+    return guardar();
+  }
+
+  function moverMotoresAcotado(ids, acotadoId) {
+    const destino = acotado(acotadoId);
+    if (!destino) return true;
+    for (const id of ids) {
+      const x = motorAcotado(id);
+      if (!x || x.acotadoId === acotadoId) continue;
+      const origen = acotado(x.acotadoId);
+      x.acotadoId = acotadoId;
+      Object.assign(x, { modificado: Date.now(), modificadoPor: autor });
+      registrar('acotado', 'movido', `${textoMotorAcotado(x)}: ${origen ? origen.nombre : ''} → ${destino.nombre}`, x.id);
+    }
+    return guardar();
+  }
+
+  function borrarMotoresAcotado(ids) {
+    const set = new Set(ids);
+    for (const x of state.acotadoMotores) {
+      if (!set.has(x.id)) continue;
+      const ac = acotado(x.acotadoId);
+      registrar('acotado', 'borrado', `${ac ? ac.nombre : ''}: ${textoMotorAcotado(x)}`, x.id);
+    }
+    state.acotadoMotores = state.acotadoMotores.filter((x) => !set.has(x.id));
+    return guardar();
+  }
+
   /* --- usuarios */
 
   const usuarios = () => state.usuarios;
@@ -826,6 +932,8 @@
       resueltas: inc.filter((x) => esObj(x) && x.fechaFin).length,
       averias: Array.isArray(d.averias) ? d.averias.length : 0,
       almacen: Array.isArray(d.almacen) ? d.almacen.length : 0,
+      acotados: Array.isArray(d.acotados) ? d.acotados.length : 0,
+      acotadoMotores: Array.isArray(d.acotadoMotores) ? d.acotadoMotores.length : 0,
       usuarios: Array.isArray(d.usuarios) ? d.usuarios.length : 0,
       exportado: esObj(entrada) && typeof entrada.exportado === 'string' ? entrada.exportado : null,
     };
@@ -874,6 +982,8 @@
     guardarIncidencia, resolverIncidencia, pideChecks, textoChecks, marcarChecks, reabrirIncidencia, borrarIncidencia,
     averias, averia, guardarAveria, borrarAveria, setTiposAveria,
     almacen, material, guardarMaterial, marcarRecibido, borrarMaterial, textoMaterial, setUnidades,
+    acotados, acotado, acotadoMotores, motorAcotado, textoMotorAcotado,
+    guardarAcotado, borrarAcotado, guardarMotorAcotado, moverMotoresAcotado, borrarMotoresAcotado,
     usuarios, usuario, anadirUsuario, comprobarClave, cambiarClave, actualizarUsuario, borrarUsuario,
     setRecuperacion, comprobarRecuperacion, get hayRecuperacion() { return !!state.recuperacion; },
     actividad: () => state.actividad,

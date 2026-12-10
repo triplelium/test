@@ -45,7 +45,7 @@
 
   /* --------------------------------------------------------- navegación */
 
-  const VISTAS = ['motores', 'averias', 'almacen', 'estadisticas', 'ajustes'];
+  const VISTAS = ['motores', 'averias', 'almacen', 'acotado', 'estadisticas', 'ajustes'];
   let rutaAnterior = '';
 
   function ruta() {
@@ -77,6 +77,7 @@
       if (r.vista === 'mesa') Motores.renderMesa(cont, r.arg);
       else if (r.vista === 'averias') Averias.render(cont);
       else if (r.vista === 'almacen') Almacen.render(cont);
+      else if (r.vista === 'acotado') Acotados.render(cont);
       else if (r.vista === 'estadisticas') Estadisticas.render(cont);
       else if (r.vista === 'ajustes') Ajustes.render(cont);
       else Motores.renderGeneral(cont);

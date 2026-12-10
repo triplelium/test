@@ -506,3 +506,36 @@ main .banner { margin-bottom: 12px; }
 .check-linea { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 500; }
 .check-linea input { width: 18px; height: 18px; }
 .tip-checks { font-size: 12px; opacity: .85; }
+
+/* Acotado */
+.acotados-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 12px 0; }
+.acotado-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+  background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; cursor: pointer; color: inherit; font: inherit;
+}
+.acotado-card:hover { border-color: var(--acento); }
+.acotado-card.activo { border-color: var(--acento); box-shadow: 0 0 0 2px var(--acento) inset; }
+.acotado-nombre { font-weight: 700; font-size: 15px; }
+.acotado-cuentas { display: flex; gap: 4px; flex-wrap: wrap; min-height: 22px; }
+.acotado-num { min-width: 22px; padding: 1px 6px; border-radius: 6px; font-weight: 700; font-size: 12px; text-align: center; }
+.acotado-actual { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 12px; }
+.acotado-actual h2 { margin: 0; }
+.acotado-actual p { margin: 0; flex-basis: 100%; }
+.select-estado { border-left: 6px solid; font-weight: 600; }
+.select-accion { max-width: 220px; }
+.segmentos { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .segmentos { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .segmento + .segmento { border-left: 0; }
+  .segmento { border: 1px solid var(--borde) !important; margin: -1px 0 0 -1px; }
+}
+
+/* Botón principal grande, a la vista bajo el título */
+.barra-principal { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 14px; }
+.btn.grande { font-size: 17px; padding: 12px 22px; border-radius: 10px; box-shadow: 0 2px 6px rgba(29, 78, 216, .25); }
+.vacio-grande { text-align: center; padding: 32px 16px; }
+.vacio-grande p { margin: 0 0 8px; }
+.vacio-grande .btn { margin-top: 10px; }
+@media (max-width: 640px) {
+  .barra-principal .btn.grande { width: 100%; }
+}

@@ -52,6 +52,12 @@ falta identificarse.
   ningún administrador recuerda la suya.
 - Los administradores dan de alta al resto en **Ajustes → Usuarios y claves**. Desde
   ahí también pueden cambiar nombres y claves y decidir quién es administrador.
+- **Qué puede hacer cada uno:**
+  - **Cualquier usuario:** añadir, editar, resolver y reabrir incidencias; marcar si un
+    motor está desconectado o desacoplado; añadir y editar averías; y el almacén.
+  - **Cualquier usuario** también crea acotados y mete, mueve o borra motores en ellos.
+  - **Solo administradores:** borrar incidencias y averías, y cambiar los Ajustes. Si
+    un usuario normal pulsa «Borrar», la aplicación pide la clave de un administrador.
 - La sesión se cierra sola tras 15 minutos sin actividad (se puede cambiar en Ajustes)
   o con el botón **Salir**.
 
@@ -70,7 +76,8 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   más grave, y un número pequeño indica cuántas tiene.
 - La ficha de un motor permite:
   - añadir incidencias (estado, subcategoría, descripción, fecha y notas);
-  - editarlas, marcarlas como resueltas, reabrirlas o borrarlas;
+  - editarlas, marcarlas como resueltas, reabrirlas o borrarlas (borrar solo los
+    administradores);
   - si el motor está **fuera de servicio**, marcar si está **desconectado** y/o
     **desacoplado**. Se puede cambiar en cualquier momento desde la ficha, y se ve en
     la tabla, en el recuadro al pasar el ratón y en los correos;
@@ -97,17 +104,31 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   Las averías antiguas que tenían enlaces a SharePoint los conservan y los siguen
   mostrando.
 - Hay un buscador (sin distinguir mayúsculas ni acentos) y filtros por zona, tipo,
-  etiqueta y fechas.
+  etiqueta y fechas. El buscador busca primero en este registro. Si no aparece, el
+  botón **🔎 Consultar en SharePoint** busca el mismo texto en SharePoint (pestaña nueva).
 - Al escribir una avería nueva aparecen debajo las parecidas ya registradas, con su
-  solución.
+  solución, y el botón **Consultar en SharePoint** para buscar el síntoma allí. Lo mismo
+  ocurre al añadir una incidencia a un motor.
 
 **Almacén**
+- El botón **+ Añadir material** está bien visible debajo del título.
 - Lista del material necesario: nombre, cantidad, unidad, referencia, para qué es,
   notas y si es urgente.
 - El cuadro **Recibido** marca una línea como recibida, con la fecha y quién lo hizo.
 - Con las casillas de la izquierda se seleccionan varias líneas para **enviarlas por
   correo**, marcarlas como recibidas o borrarlas de una vez.
 - La pestaña muestra cuántas líneas quedan pendientes.
+
+**Acotado**
+- Empieza vacío. Se crean uno o varios **acotados por nombre** (por ejemplo «Para
+  reparar» o «Para planta») y en cada uno se añaden motores indicando su **zona**
+  (sugiere las mesas y las zonas ya usadas) y, si se quiere, el número de motor, su
+  identificación (nº de serie, marca…) y notas.
+- Pulsando un acotado se ven solo sus motores; «Todos» los muestra todos.
+- Con las casillas se seleccionan varios motores para **moverlos a otro acotado**,
+  enviarlos por correo (agrupados por acotado) o borrarlos.
+- Los acotados se pueden renombrar o borrar (si tienen motores, avisa de que se
+  borran también).
 
 **Estadísticas**
 - Incidencias por mesa y por estado, los motores con más incidencias, y las averías
@@ -148,7 +169,7 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
 - **Correo:** destinatarios, firma, y si se abre Outlook web o la aplicación de escritorio.
 - **General:** título, minutos de sesión, aviso de copia de seguridad y búsqueda de
   SharePoint.
-- **Copias de seguridad** y exportación a Excel de averías, incidencias y almacén.
+- **Copias de seguridad** y exportación a Excel de averías, incidencias, almacén y acotados.
 - **Registro de actividad:** quién hizo cada cambio y cuándo, con buscador y
   exportación.
 

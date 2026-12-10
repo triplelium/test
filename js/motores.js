@@ -481,9 +481,9 @@ window.Motores = (function () {
     );
   }
 
-  /** Botón de borrar en dos pasos que además exige identificarse. */
+  /** Botón de borrar en dos pasos que exige un administrador. */
   function botonProtegido(texto, title, accion) {
-    return UI.botonBorrar(texto, () => Auth.con(accion), { pequeno: true, title });
+    return UI.botonBorrar(texto, () => Auth.con(accion, { admin: true, motivo: 'Solo un administrador puede borrar incidencias.' }), { pequeno: true, title });
   }
 
   /* ------------------------------------------- formularios de incidencia */
@@ -541,6 +541,9 @@ window.Motores = (function () {
         wrapChecks,
         el('label', {}, 'Descripción del problema', desc),
         similares,
+        el('div', { class: 'acciones sin-margen' },
+          el('span', { class: 'muted pequeno', text: 'Se buscan averías parecidas en el registro. ¿No aparece?' }),
+          Averias.botonSharePoint(() => desc.value, 'ghost pequeno')),
         el('label', {}, 'Fecha de inicio', fecha),
         el('label', {}, 'Notas', notas),
         err,

@@ -539,3 +539,4 @@ main .banner { margin-bottom: 12px; }
 @media (max-width: 640px) {
   .barra-principal .btn.grande { width: 100%; }
 }
+.fila-resuelta td { opacity: .75; }

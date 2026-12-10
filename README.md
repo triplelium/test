@@ -83,12 +83,16 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
     la tabla, en el recuadro al pasar el ratón y en los correos;
   - mientras escribes la descripción, ver las averías parecidas ya registradas.
 - **📅 Filtro por fechas:**
-  - Eliges un día o un rango en el calendario. Los días con cambios llevan un punto.
+  - En el calendario, el primer día que pulsas es el inicio y el segundo, el final
+    (si pulsas solo uno, se filtra ese día). Los días con cambios llevan un punto.
   - Las mesas muestran el estado que tenían al final de esa fecha, y los motores con
     cambios llevan un punto blanco.
   - La tabla distingue las incidencias **nuevas**, **resueltas**, **modificadas** y
     las **activas de antes**.
   - Todo se puede enviar por correo, por ejemplo lo que cambió en un día concreto.
+- **Listado de incidencias:** con los botones **Activas / Resueltas / Todas** se ven
+  también las resueltas, sin entrar en cada motor. Las resueltas muestran la fecha en
+  que se resolvieron y salen después de las activas, de la más reciente a la más antigua.
 - **Enviar las incidencias por correo:**
   - Por defecto, **✉ Enviar las de hoy** envía solo las incidencias nuevas, resueltas
     o modificadas hoy. En la tabla llevan la etiqueta «Nueva hoy» o «Modificada hoy».

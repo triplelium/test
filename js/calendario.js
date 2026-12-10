@@ -1,6 +1,7 @@
 /*
  * Selector de fecha o rango de fechas con calendario mensual.
- * Pulsa un día para elegirlo; pulsa otro para hacer un rango entre los dos.
+ * El primer día que se pulsa es el inicio y el segundo, el final (se ordenan
+ * solos). Mientras falta el final, el filtro usa solo el día de inicio.
  *
  * Calendario.crear({ desde, hasta, marcas: Set<'aaaa-mm-dd'>, alCambiar(desde, hasta) })
  * desde/hasta vacíos = sin filtro de fechas.
@@ -12,6 +13,9 @@ window.Calendario = (function () {
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const DIAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   const pad = (n) => String(n).padStart(2, '0');
+  // Día de inicio que espera su final. Se guarda fuera de crear() porque al
+  // cambiar el filtro la pantalla se repinta y el calendario se vuelve a crear.
+  let inicioPendiente = '';
 
   function texto(desde, hasta) {
     if (!desde) return 'Sin filtro de fechas';
@@ -21,6 +25,7 @@ window.Calendario = (function () {
 
   function crear(op) {
     const st = { desde: op.desde || '', hasta: op.hasta || '', pendiente: false };
+    st.pendiente = !!st.desde && st.desde === st.hasta && inicioPendiente === st.desde;
     const ref = st.hasta || Util.hoyISO();
     let anio = +ref.slice(0, 4), mes = +ref.slice(5, 7) - 1;
     const raiz = el('div', { class: 'cal' });
@@ -28,6 +33,7 @@ window.Calendario = (function () {
     function poner(desde, hasta, pendiente) {
       if (desde && hasta && hasta < desde) [desde, hasta] = [hasta, desde];
       st.desde = desde; st.hasta = hasta; st.pendiente = !!pendiente;
+      inicioPendiente = st.pendiente ? desde : '';
       if (hasta) { anio = +hasta.slice(0, 4); mes = +hasta.slice(5, 7) - 1; }
       pintar();
       op.alCambiar(st.desde, st.hasta);
@@ -95,8 +101,8 @@ window.Calendario = (function () {
             el('label', {}, 'Desde', inDesde),
             el('label', {}, 'Hasta', inHasta),
             el('p', { class: 'muted pequeno', text: st.pendiente
-              ? 'Pulsa otro día para elegir un rango, o deja solo este.'
-              : 'Pulsa un día del calendario; pulsa otro para elegir un rango. El punto indica días con cambios.' }))));
+              ? `Inicio: ${Util.fmt(st.desde)}. Ahora pulsa el día final (o deja solo este día).`
+              : 'Pulsa el día de inicio y después el día final. El punto indica días con cambios.' }))));
     }
 
     pintar();

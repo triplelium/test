@@ -62,7 +62,7 @@ window.APP_CONFIG = {
 
   // Destinatarios de correo. El marcado como predeterminado aparece primero.
   destinatarios: [
-    { nombre: 'Piriz', email: '', predeterminado: true },
+    { nombre: 'Piriz', email: 'francisco-javier.piriz@arcelormittal.com', predeterminado: true },
   ],
 
   // Minutos sin actividad tras los que se cierra la sesión de usuario.

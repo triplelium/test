@@ -268,16 +268,42 @@ window.Ajustes = (function () {
       cajaError.hidden = true;
     }
 
-    const filas = aj.mesas.map((m, i) => el('tr', {},
-      el('td', {}, el('input', { type: 'text', value: m.nombre, 'aria-label': `Nombre de la mesa ${i + 1}`, class: 'in-nombre', oninput: (e) => { m.nombre = e.target.value; cambio(); } })),
+    // Mueve una mesa a otra posición (la fila movida queda resaltada y con el foco).
+    function mover(desde, hasta) {
+      if (hasta < 0 || hasta >= aj.mesas.length || hasta === desde) return;
+      const [m] = aj.mesas.splice(desde, 1);
+      aj.mesas.splice(hasta, 0, m);
+      aj.mesaMovida = m.id;
+      cambio();
+      App.refrescar();
+    }
+    function insertarDebajo(i) {
+      const nueva = { id: 'mesa-' + Util.uid(), nombre: '', motores: 10 };
+      aj.mesas.splice(i + 1, 0, nueva);
+      aj.mesaMovida = nueva.id;
+      cambio();
+      App.refrescar();
+      const inp = document.getElementById('mesa-nombre-' + nueva.id);
+      if (inp) inp.focus();
+    }
+    const movida = aj.mesaMovida;
+    aj.mesaMovida = null;
+
+    const filas = aj.mesas.map((m, i) => el('tr', { class: m.id === movida ? 'fila-movida' : '' },
+      el('td', {}, el('select', {
+        id: 'mesa-pos-' + m.id, class: 'in-pos', 'aria-label': `Posición de ${m.nombre || 'la mesa nueva'}`, title: 'Cambia el número para moverla directamente a esa posición',
+        onchange: (e) => mover(i, Number(e.target.value)),
+      }, aj.mesas.map((_, j) => el('option', { value: String(j), text: String(j + 1), selected: j === i })))),
+      el('td', {}, el('input', { type: 'text', id: 'mesa-nombre-' + m.id, placeholder: 'Nombre de la mesa', value: m.nombre, 'aria-label': `Nombre de la mesa ${i + 1}`, class: 'in-nombre', oninput: (e) => { m.nombre = e.target.value; cambio(); } })),
       el('td', {}, el('input', {
         type: 'number', min: '1', max: String(C.maxMotoresPorMesa), step: '1', value: String(m.motores),
         'aria-label': `Número de motores de la mesa ${i + 1}`, class: 'in-num',
         oninput: (e) => { m.motores = e.target.value === '' ? NaN : Number(e.target.value); cambio(); },
       })),
       el('td', {}, el('span', { class: 'acciones sin-margen' },
-        el('button', { type: 'button', class: 'btn ghost icono', 'aria-label': 'Subir', text: '↑', disabled: i === 0, onclick: () => { [aj.mesas[i - 1], aj.mesas[i]] = [aj.mesas[i], aj.mesas[i - 1]]; App.refrescar(); } }),
-        el('button', { type: 'button', class: 'btn ghost icono', 'aria-label': 'Bajar', text: '↓', disabled: i === aj.mesas.length - 1, onclick: () => { [aj.mesas[i + 1], aj.mesas[i]] = [aj.mesas[i], aj.mesas[i + 1]]; App.refrescar(); } }),
+        el('button', { type: 'button', id: 'mesa-sub-' + m.id, class: 'btn ghost pequeno', title: 'Subir una posición', text: '↑ Subir', disabled: i === 0, onclick: () => mover(i, i - 1) }),
+        el('button', { type: 'button', id: 'mesa-baj-' + m.id, class: 'btn ghost pequeno', title: 'Bajar una posición', text: '↓ Bajar', disabled: i === aj.mesas.length - 1, onclick: () => mover(i, i + 1) }),
+        el('button', { type: 'button', class: 'btn ghost pequeno', title: 'Añade una mesa nueva justo debajo de esta', text: '+ Mesa debajo', onclick: () => insertarDebajo(i) }),
         UI.botonBorrar('Quitar', () => { aj.mesas.splice(i, 1); aj.avisosMesas = null; aj.confirmado = false; App.refrescar(); }, { pequeno: true })))));
 
     btnGuardar.addEventListener('click', () => {
@@ -322,15 +348,16 @@ window.Ajustes = (function () {
 
     const sinGuardar = JSON.stringify(aj.mesas) !== JSON.stringify(Store.mesas());
     return panel('Mesas',
-      nota('Nombre, número de motores y orden en que aparecen. Los cambios no se aplican hasta pulsar «Guardar mesas».'),
+      nota('Nombre, número de motores y orden en que aparecen en la pantalla principal. Para cambiar el orden usa «Subir» / «Bajar» o elige directamente la posición; ' +
+        'con «+ Mesa debajo» añades una mesa nueva entre dos sin mover las demás. Los cambios no se aplican hasta pulsar «Guardar mesas».'),
       el('div', { class: 'tabla-wrap' }, el('table', { class: 'tabla tabla-mesas' },
-        el('thead', {}, el('tr', {}, el('th', { text: 'Nombre' }), el('th', { text: 'Motores' }), el('th', {}))),
+        el('thead', {}, el('tr', {}, el('th', { text: 'Posición' }), el('th', { text: 'Nombre' }), el('th', { text: 'Motores' }), el('th', { text: 'Orden' }))),
         el('tbody', {}, filas))),
       cajaAvisos, cajaError,
       sinGuardar ? el('p', { class: 'aviso pequeno', text: 'Hay cambios sin guardar.' }) : null,
       el('div', { class: 'acciones' },
         btnGuardar,
-        el('button', { type: 'button', class: 'btn ghost', text: '+ Añadir mesa', onclick: () => { aj.mesas.push({ id: 'mesa-' + Util.uid(), nombre: '', motores: 10 }); App.refrescar(); } }),
+        el('button', { type: 'button', class: 'btn ghost', text: '+ Añadir mesa al final', onclick: () => insertarDebajo(aj.mesas.length - 1) }),
         el('button', { type: 'button', class: 'btn ghost', text: 'Descartar cambios', onclick: () => { aj.mesas = null; aj.avisosMesas = null; aj.confirmado = false; App.refrescar(); } }),
         el('button', { type: 'button', class: 'btn ghost', text: 'Valores por defecto', title: 'Carga la lista de mesas de js/config.js (hay que guardar después)', onclick: () => { aj.mesas = C.mesas.map((m) => ({ ...m })); aj.avisosMesas = null; aj.confirmado = false; App.refrescar(); } })));
   }

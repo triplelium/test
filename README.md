@@ -167,7 +167,9 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
     el del estado;
   - elegir qué estados preguntan si el motor está desconectado / desacoplado (por
     defecto, «Fuera de servicio»).
-- **Mesas:** nombre, número de motores y orden. Si al reducir quedan fuera motores con
+- **Mesas:** nombre, número de motores y orden. El orden se cambia con **↑ Subir / ↓ Bajar**
+  o eligiendo directamente la posición, y **+ Mesa debajo** añade una mesa nueva entre dos
+  sin tener que mover las demás. Si al reducir quedan fuera motores con
   incidencias, avisa antes de guardar (los datos no se borran).
 - **Listas:** tipos de avería y unidades del almacén.
 - **Correo:** destinatarios, firma, y si se abre Outlook web o la aplicación de escritorio.

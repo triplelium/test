@@ -540,3 +540,6 @@ main .banner { margin-bottom: 12px; }
   .barra-principal .btn.grande { width: 100%; }
 }
 .fila-resuelta td { opacity: .75; }
+.fila-movida td { animation: resaltar 1.6s ease-out; }
+@keyframes resaltar { from { background: color-mix(in srgb, var(--acento) 22%, transparent); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .fila-movida td { animation: none; background: color-mix(in srgb, var(--acento) 10%, transparent); } }

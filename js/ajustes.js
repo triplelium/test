@@ -51,7 +51,7 @@ window.Ajustes = (function () {
     const lista = Store.usuarios().slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const admins = lista.filter((x) => x.admin).length;
     return panel('Usuarios y claves',
-      nota('Cada cambio queda firmado con el nombre del usuario que lo hace. Los administradores pueden entrar en Ajustes. ' +
+      nota('Cada cambio queda firmado con el nombre del usuario que lo hace. Todos los usuarios pueden añadir, editar y resolver incidencias y añadir averías; solo los administradores pueden borrarlas y cambiar los Ajustes. ' +
         'Sin servidor no hay seguridad real: la clave evita cambios por descuido y deja constancia de quién los hizo.'),
       el('div', { class: 'tabla-wrap' }, el('table', { class: 'tabla' },
         el('thead', {}, el('tr', {}, ['Nombre', 'Administrador', 'Alta', ''].map((t) => el('th', { text: t })))),

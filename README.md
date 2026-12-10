@@ -52,6 +52,11 @@ falta identificarse.
   ningún administrador recuerda la suya.
 - Los administradores dan de alta al resto en **Ajustes → Usuarios y claves**. Desde
   ahí también pueden cambiar nombres y claves y decidir quién es administrador.
+- **Qué puede hacer cada uno:**
+  - **Cualquier usuario:** añadir, editar, resolver y reabrir incidencias; marcar si un
+    motor está desconectado o desacoplado; añadir y editar averías; y el almacén.
+  - **Solo administradores:** borrar incidencias y averías, y cambiar los Ajustes. Si
+    un usuario normal pulsa «Borrar», la aplicación pide la clave de un administrador.
 - La sesión se cierra sola tras 15 minutos sin actividad (se puede cambiar en Ajustes)
   o con el botón **Salir**.
 
@@ -70,7 +75,8 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   más grave, y un número pequeño indica cuántas tiene.
 - La ficha de un motor permite:
   - añadir incidencias (estado, subcategoría, descripción, fecha y notas);
-  - editarlas, marcarlas como resueltas, reabrirlas o borrarlas;
+  - editarlas, marcarlas como resueltas, reabrirlas o borrarlas (borrar solo los
+    administradores);
   - si el motor está **fuera de servicio**, marcar si está **desconectado** y/o
     **desacoplado**. Se puede cambiar en cualquier momento desde la ficha, y se ve en
     la tabla, en el recuadro al pasar el ratón y en los correos;

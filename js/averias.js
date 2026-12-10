@@ -179,7 +179,7 @@ window.Averias = (function () {
         UI.firma(a),
         el('div', { class: 'acciones' },
           el('button', { type: 'button', class: 'btn ghost pequeno', text: 'Editar', onclick: () => Auth.con(() => abrirFormulario(a.id)) }),
-          UI.botonBorrar('Borrar', () => Auth.con(() => { Store.borrarAveria(a.id); UI.toast('Avería borrada'); }), { pequeno: true })));
+          UI.botonBorrar('Borrar', () => Auth.con(() => { Store.borrarAveria(a.id); UI.toast('Avería borrada'); }, { admin: true, motivo: 'Solo un administrador puede borrar averías.' }), { pequeno: true })));
     }
 
     function campo(nombre, valor, clase) {

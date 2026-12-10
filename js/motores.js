@@ -481,9 +481,9 @@ window.Motores = (function () {
     );
   }
 
-  /** Botón de borrar en dos pasos que además exige identificarse. */
+  /** Botón de borrar en dos pasos que exige un administrador. */
   function botonProtegido(texto, title, accion) {
-    return UI.botonBorrar(texto, () => Auth.con(accion), { pequeno: true, title });
+    return UI.botonBorrar(texto, () => Auth.con(accion, { admin: true, motivo: 'Solo un administrador puede borrar incidencias.' }), { pequeno: true, title });
   }
 
   /* ------------------------------------------- formularios de incidencia */

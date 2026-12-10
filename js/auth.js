@@ -85,7 +85,7 @@ window.Auth = (function () {
   }
 
   /** Pide identificarse. Resuelve con el usuario o null si se cancela. */
-  function dialogoEntrar(admin) {
+  function dialogoEntrar(admin, motivo) {
     return new Promise((resolver) => {
       let resultado = null;
       const lista = Store.usuarios().slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -99,7 +99,8 @@ window.Auth = (function () {
         form: true,
         cuerpo: [
           el('p', { class: 'muted', text: admin
-            ? 'Esta parte solo la pueden usar los administradores.'
+            ? (motivo || 'Esta parte solo la pueden usar los administradores.') +
+              (actual() && !actual().admin ? ` Has entrado como «${actual().nombre}», que no es administrador.` : '')
             : 'Para hacer cambios tienes que identificarte. Lo que cambies quedará firmado con tu nombre.' }),
           el('label', {}, 'Usuario', sel),
           campoClave('Clave', 'loginClave'),
@@ -248,7 +249,7 @@ window.Auth = (function () {
       return u;
     }
     if (!Store.usuarios().length) return dialogoPrimerAdmin();
-    return dialogoEntrar(!!opciones.admin);
+    return dialogoEntrar(!!opciones.admin, opciones.motivo);
   }
 
   /** Ejecuta fn(usuario) tras identificarse. */

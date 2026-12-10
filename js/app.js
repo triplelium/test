@@ -45,7 +45,7 @@
 
   /* --------------------------------------------------------- navegación */
 
-  const VISTAS = ['motores', 'averias', 'almacen', 'estadisticas', 'ajustes'];
+  const VISTAS = ['motores', 'averias', 'almacen', 'acotado', 'estadisticas', 'ajustes'];
   let rutaAnterior = '';
 
   function ruta() {
@@ -69,6 +69,14 @@
     const pendientes = Store.almacen().filter((x) => !x.recibido).length;
     const contAlm = document.querySelector('.pestanas a[data-vista="almacen"] .contador-pestana');
     if (contAlm) { contAlm.textContent = pendientes ? String(pendientes) : ''; contAlm.hidden = !pendientes; }
+    // Acotado: motores que están mal y aún no se han mandado a reparar.
+    const aReparar = Store.acotadoMotores().filter((x) => x.estado === 'mal').length;
+    const contAco = document.querySelector('.pestanas a[data-vista="acotado"] .contador-pestana');
+    if (contAco) {
+      contAco.textContent = aReparar ? String(aReparar) : '';
+      contAco.hidden = !aReparar;
+      contAco.title = aReparar ? `${aReparar} mal, pendientes de mandar a reparar` : '';
+    }
     llenar($('usuarioActual'), Auth.widget());
     UI.ocultarTip();
     // Si el foco está dentro de la vista, se pierde al repintar: se recuerda para recuperarlo.
@@ -77,6 +85,7 @@
       if (r.vista === 'mesa') Motores.renderMesa(cont, r.arg);
       else if (r.vista === 'averias') Averias.render(cont);
       else if (r.vista === 'almacen') Almacen.render(cont);
+      else if (r.vista === 'acotado') Acotados.render(cont);
       else if (r.vista === 'estadisticas') Estadisticas.render(cont);
       else if (r.vista === 'ajustes') Ajustes.render(cont);
       else Motores.renderGeneral(cont);

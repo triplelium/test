@@ -53,14 +53,14 @@ window.Almacen = (function () {
         }),
         selPend.length ? el('button', {
           type: 'button', class: 'btn ok', text: `✓ Marcar recibidas (${selPend.length})`,
-          onclick: () => Auth.con(() => { Store.marcarRecibido(selPend.map((x) => x.id), true); seleccion.clear(); UI.toast('Marcadas como recibidas'); }),
+          onclick: () => Auth.con(() => { seleccion.clear(); Store.marcarRecibido(selPend.map((x) => x.id), true); UI.toast('Marcadas como recibidas'); }),
         }) : null,
         selRec.length ? el('button', {
           type: 'button', class: 'btn ghost', text: `Volver a pendientes (${selRec.length})`,
-          onclick: () => Auth.con(() => { Store.marcarRecibido(selRec.map((x) => x.id), false); seleccion.clear(); UI.toast('Vuelven a estar pendientes'); }),
+          onclick: () => Auth.con(() => { seleccion.clear(); Store.marcarRecibido(selRec.map((x) => x.id), false); UI.toast('Vuelven a estar pendientes'); }),
         }) : null,
         sel.length ? UI.botonBorrar(`Borrar (${sel.length})`, () => Auth.con(() => {
-          Store.borrarMaterial(sel.map((x) => x.id)); seleccion.clear(); UI.toast('Líneas borradas');
+          seleccion.clear(); Store.borrarMaterial(sel.map((x) => x.id)); UI.toast('Líneas borradas');
         })) : null);
 
       if (!filas.length) {

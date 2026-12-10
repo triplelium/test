@@ -55,6 +55,7 @@ falta identificarse.
 - **Qué puede hacer cada uno:**
   - **Cualquier usuario:** añadir, editar, resolver y reabrir incidencias; marcar si un
     motor está desconectado o desacoplado; añadir y editar averías; y el almacén.
+  - **Cualquier usuario** también crea acotados y mete, mueve o borra motores en ellos.
   - **Solo administradores:** borrar incidencias y averías, y cambiar los Ajustes. Si
     un usuario normal pulsa «Borrar», la aplicación pide la clave de un administrador.
 - La sesión se cierra sola tras 15 minutos sin actividad (se puede cambiar en Ajustes)
@@ -103,9 +104,11 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   Las averías antiguas que tenían enlaces a SharePoint los conservan y los siguen
   mostrando.
 - Hay un buscador (sin distinguir mayúsculas ni acentos) y filtros por zona, tipo,
-  etiqueta y fechas.
+  etiqueta y fechas. El buscador busca primero en este registro. Si no aparece, el
+  botón **🔎 Consultar en SharePoint** busca el mismo texto en SharePoint (pestaña nueva).
 - Al escribir una avería nueva aparecen debajo las parecidas ya registradas, con su
-  solución.
+  solución, y el botón **Consultar en SharePoint** para buscar el síntoma allí. Lo mismo
+  ocurre al añadir una incidencia a un motor.
 
 **Almacén**
 - Lista del material necesario: nombre, cantidad, unidad, referencia, para qué es,
@@ -114,6 +117,21 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
 - Con las casillas de la izquierda se seleccionan varias líneas para **enviarlas por
   correo**, marcarlas como recibidas o borrarlas de una vez.
 - La pestaña muestra cuántas líneas quedan pendientes.
+
+**Acotado**
+- Se crean **acotados por nombre** (Acotado 1, Acotado 2…) y se meten en ellos
+  motores. En cada motor se indica **para qué mesa es** y, si se quiere, el número de
+  motor y su identificación (nº de serie, marca…).
+- Cada motor tiene un estado: **Sin revisar**, **Mal · a reparar**, **Enviado a
+  reparar** o **Bien · para planta**. Se cambia desde la propia fila, y queda la fecha
+  y quién lo cambió.
+- Con las casillas se seleccionan varios motores para:
+  - **🔧 Mandar a reparar**: los marca como enviados y prepara el correo;
+  - marcarlos como bien (para planta) o mal (a reparar);
+  - **moverlos** a otro acotado;
+  - enviarlos por correo o borrarlos.
+- Arriba hay una tarjeta por acotado con cuántos motores tiene en cada estado. La
+  pestaña muestra cuántos motores están mal y aún sin mandar a reparar.
 
 **Estadísticas**
 - Incidencias por mesa y por estado, los motores con más incidencias, y las averías
@@ -154,7 +172,7 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
 - **Correo:** destinatarios, firma, y si se abre Outlook web o la aplicación de escritorio.
 - **General:** título, minutos de sesión, aviso de copia de seguridad y búsqueda de
   SharePoint.
-- **Copias de seguridad** y exportación a Excel de averías, incidencias y almacén.
+- **Copias de seguridad** y exportación a Excel de averías, incidencias, almacén y acotados.
 - **Registro de actividad:** quién hizo cada cambio y cuándo, con buscador y
   exportación.
 

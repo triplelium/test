@@ -48,6 +48,26 @@ window.Averias = (function () {
     }
   }
 
+  /** Abre la búsqueda de SharePoint con un texto en una pestaña nueva. */
+  function consultarSharePoint(texto) {
+    const base = Store.ajustes().sharePointBusqueda;
+    const q = String(texto || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+    if (!base) { UI.toast('Falta la dirección de búsqueda de SharePoint en Ajustes → General'); return; }
+    if (!q) { UI.toast('Escribe primero qué quieres buscar'); return; }
+    const w = window.open(base + encodeURIComponent(q), '_blank');
+    if (w) w.opener = null;
+    else UI.toast('El navegador ha bloqueado la ventana nueva: permite las ventanas emergentes para esta página');
+  }
+
+  /** Botón «Consultar en SharePoint» que usa el texto que devuelva textoFn. */
+  function botonSharePoint(textoFn, clase) {
+    return el('button', {
+      type: 'button', class: 'btn ' + (clase || 'secundario'), text: '🔎 Consultar en SharePoint',
+      title: 'Busca el mismo texto en SharePoint (pestaña nueva)',
+      onclick: () => consultarSharePoint(textoFn()),
+    });
+  }
+
   /** Averías ya registradas parecidas a un texto (primero las de la misma zona/equipo). */
   function similares(texto, contexto) {
     const qs = [...new Set(Util.palabras(texto))];
@@ -99,20 +119,13 @@ window.Averias = (function () {
     const contador = el('p', { class: 'muted contador', 'aria-live': 'polite' });
     const barraSel = el('div', { class: 'acciones sin-margen' });
 
-    const btnSP = el('button', {
-      type: 'button', class: 'btn secundario', text: 'Buscar en SharePoint',
-      title: 'Abre la búsqueda de SharePoint en una pestaña nueva con el texto del buscador',
-      disabled: !filtro.q.trim() || !Store.ajustes().sharePointBusqueda,
-      onclick: () => {
-        const q = filtro.q.trim();
-        if (q) window.open(Store.ajustes().sharePointBusqueda + encodeURIComponent(q), '_blank', 'noopener');
-      },
-    });
+    const btnSP = botonSharePoint(() => filtro.q);
+    btnSP.disabled = !filtro.q.trim();
 
     const buscador = el('input', {
       type: 'search', id: 'buscadorAverias', placeholder: 'Buscar síntoma, causa, solución, equipo…',
       'aria-label': 'Buscar averías', value: filtro.q,
-      oninput: (e) => { filtro.q = e.target.value; btnSP.disabled = !filtro.q.trim() || !Store.ajustes().sharePointBusqueda; pintar(); },
+      oninput: (e) => { filtro.q = e.target.value; btnSP.disabled = !filtro.q.trim(); pintar(); },
       onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); },
     });
 
@@ -156,7 +169,9 @@ window.Averias = (function () {
         }));
       UI.llenar(lista, ...(res.length
         ? res.map(tarjeta)
-        : [el('p', { class: 'vacio', text: total ? 'Ninguna avería coincide con la búsqueda.' : 'Todavía no hay averías registradas.' })]));
+        : [el('div', { class: 'vacio' },
+          el('p', { text: total ? 'Ninguna avería del registro coincide con la búsqueda.' : 'Todavía no hay averías registradas.' }),
+          filtro.q.trim() ? el('p', {}, 'Puedes buscarlo también en SharePoint: ', botonSharePoint(() => filtro.q, 'pequeno')) : null)]));
     }
 
     function tarjeta(a) {
@@ -192,7 +207,8 @@ window.Averias = (function () {
       el('div', { class: 'vista-cab' },
         el('h1', { text: 'Registro de averías' }),
         el('button', { type: 'button', class: 'btn', text: '+ Nueva avería', onclick: () => Auth.con(() => abrirFormulario(null)) })),
-      el('p', { class: 'muted pista', text: 'Registro de averías y de cómo se solucionaron, para consultarlo cuando vuelvan a ocurrir. Es independiente del estado de los motores.' }),
+      el('p', { class: 'muted pista', text: 'Registro de averías y de cómo se solucionaron, para consultarlo cuando vuelvan a ocurrir. Es independiente del estado de los motores. ' +
+        'El buscador busca primero en este registro; si no aparece, pulsa «Consultar en SharePoint».' }),
       el('section', { class: 'panel' },
         el('div', { class: 'barra-busqueda' }, buscador, btnSP),
         el('div', { class: 'filtros' },
@@ -276,6 +292,9 @@ window.Averias = (function () {
           el('label', {}, 'Tipo', f.tipo)),
         el('label', {}, 'Síntoma', f.sintoma),
         caja,
+        el('div', { class: 'acciones sin-margen' },
+          el('span', { class: 'muted pequeno', text: 'Al escribir el síntoma se buscan averías parecidas en este registro. ¿No aparece?' }),
+          botonSharePoint(() => [f.sintoma.value, f.equipo.value].filter((x) => x.trim()).join(' '), 'ghost pequeno')),
         el('label', {}, 'Causa', f.causa),
         el('label', {}, 'Solución aplicada', f.solucion),
         el('label', {}, 'Etiquetas (separadas por comas)', f.etiquetas),
@@ -323,5 +342,6 @@ window.Averias = (function () {
         a.etiquetas.join(', '), a.enlaces.join(' | '), a.creadoPor, a.modificadoPor]));
   }
 
-  return { render, abrirFormulario, exportarCSV, similares, pintarSimilares, usados };
+  return {
+    consultarSharePoint, botonSharePoint, render, abrirFormulario, exportarCSV, similares, pintarSimilares, usados };
 })();

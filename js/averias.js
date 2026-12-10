@@ -1,55 +1,42 @@
 /*
- * Menú 2 – Averías: registro, búsqueda, averías parecidas, estadísticas y CSV.
+ * Pestaña Averías: registro de averías y sus soluciones para consultarlas en
+ * futuras averías. Es independiente del estado de los motores.
  */
 window.Averias = (function () {
   'use strict';
 
-  const C = window.APP_CONFIG;
-  const OTRA = '__otra__';
-  const filtro = { q: '', zona: '', tipo: '', etiqueta: '' };
-  const filtroStats = { zona: '', periodo: '' };
-  let editandoId = null;
+  const { el } = window.UI;
+  const filtro = { q: '', zona: '', tipo: '', etiqueta: '', desde: '', hasta: '' };
+  const seleccion = new Set();
 
   /* ------------------------------------------------------------ ayudas */
 
-  const zonaClave = (a) => (a.mesaId ? 'm:' + a.mesaId : 'o:' + Util.norm(a.zonaOtra));
-
   function textoBusqueda(a) {
     return Util.norm([
-      Util.fmt(a.fecha), Store.zonaNombre(a), a.motor, a.tipo, a.sintoma, a.causa, a.solucion,
-      a.paradaMin != null ? a.paradaMin + ' min' : '', a.etiquetas.join(' '), a.enlaces.join(' '),
+      Util.fmt(a.fecha), a.zona, a.equipo, a.tipo, a.sintoma, a.causa, a.solucion,
+      a.etiquetas.join(' '), a.enlaces.join(' '), a.creadoPor, a.modificadoPor,
     ].join(' \n '));
   }
 
-  function ordenar(lista) {
-    return lista.slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado - a.creado);
-  }
+  const ordenar = (lista) => lista.slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado - a.creado);
 
-  /** Opciones de zona presentes: mesas configuradas + otras zonas usadas. */
-  function opcionesZona() {
-    const ops = Store.mesas().map((m) => ({ valor: 'm:' + m.id, texto: m.nombre }));
-    const vistos = new Set(ops.map((o) => o.valor));
-    for (const a of ordenar(Store.averias())) {
-      const k = zonaClave(a);
-      if (vistos.has(k)) continue;
-      vistos.add(k);
-      ops.push({ valor: k, texto: a.mesaId ? Store.zonaNombre(a) + ' (mesa eliminada)' : 'Otra: ' + a.zonaOtra });
-    }
-    return ops;
-  }
-
-  function etiquetasUsadas() {
+  /** Valores usados (sin repetir, sin distinguir mayúsculas ni acentos), de más a menos frecuente. */
+  function usados(campo, extra) {
     const mapa = new Map();
+    const sumar = (t, peso) => {
+      if (!t) return;
+      const k = Util.norm(t);
+      if (!mapa.has(k)) mapa.set(k, { texto: t, n: 0 });
+      mapa.get(k).n += peso;
+    };
+    (extra || []).forEach((t) => sumar(t, 0));
     for (const a of Store.averias()) {
-      for (const t of a.etiquetas) {
-        const k = Util.norm(t);
-        if (!mapa.has(k)) mapa.set(k, { texto: t, n: 0 });
-        mapa.get(k).n++;
-      }
+      if (Array.isArray(a[campo])) a[campo].forEach((t) => sumar(t, 1)); else sumar(a[campo], 1);
     }
     return [...mapa.entries()].map(([k, v]) => ({ clave: k, texto: v.texto, n: v.n }))
       .sort((a, b) => b.n - a.n || a.texto.localeCompare(b.texto, 'es'));
   }
+  const zonasConocidas = () => usados('zona', Store.mesas().map((m) => m.nombre));
 
   function textoEnlace(url) {
     try {
@@ -61,456 +48,285 @@ window.Averias = (function () {
     }
   }
 
-  /** Texto de ayuda al pasar el ratón por el motor/equipo de una avería. */
-  function tipEquipo(a) {
-    const mesa = a.mesaId ? Store.mesa(a.mesaId) : null;
-    const n = Util.motorNum(a.motor);
-    if (mesa && n && n <= mesa.motores) return Motores.tipMotor(mesa, n);
-    const k = zonaClave(a) + '|' + Util.norm(a.motor);
-    const avs = Store.averias().filter((x) => zonaClave(x) + '|' + Util.norm(x.motor) === k);
-    const parada = avs.reduce((s, x) => s + (x.paradaMin || 0), 0);
-    return `${Store.zonaNombre(a)} · ${a.motor || 'sin equipo indicado'}\nAverías: ${avs.length}` +
-      (parada ? `\nParada acumulada: ${Util.fmtMin(parada)}` : '');
+  /** Averías ya registradas parecidas a un texto (primero las de la misma zona/equipo). */
+  function similares(texto, contexto) {
+    const qs = [...new Set(Util.palabras(texto))];
+    if (!qs.length) return [];
+    const ctx = new Set(Util.palabras(contexto || ''));
+    const coincide = (q, t) => q === t || (q.length >= 4 && t.length >= 4 && (t.startsWith(q) || q.startsWith(t)));
+    const res = [];
+    for (const a of Store.averias()) {
+      const ps = [...new Set(Util.palabras([a.sintoma, a.causa, a.solucion, a.etiquetas.join(' '), a.equipo].join(' ')))];
+      const comunes = qs.filter((q) => ps.some((t) => coincide(q, t))).length;
+      if (!comunes) continue;
+      const lugar = Util.palabras(a.zona + ' ' + a.equipo);
+      const mismaZona = ctx.size > 0 && lugar.length > 0 && lugar.filter((w) => ctx.has(w)).length >= Math.min(2, lugar.length);
+      res.push({ a, comunes, mismaZona, puntos: comunes + (mismaZona ? 1.5 : 0) });
+    }
+    return res.sort((x, y) => y.puntos - x.puntos || y.a.fecha.localeCompare(x.a.fecha)).slice(0, 5);
+  }
+
+  /** Pinta en una caja las averías parecidas a un texto. */
+  function pintarSimilares(caja, texto, contexto, excluirId) {
+    const res = similares(texto, contexto).filter((r) => r.a.id !== excluirId);
+    if (!res.length) { caja.hidden = true; UI.llenar(caja); return; }
+    caja.hidden = false;
+    UI.llenar(caja,
+      el('p', { class: 'similares-titulo', text: 'Averías parecidas ya registradas (pueden darte la solución):' }),
+      el('ul', {}, res.map(({ a, mismaZona }) => el('li', {},
+        el('div', { class: 'similar-cab' },
+          el('strong', { text: Util.fmt(a.fecha) }), ' · ',
+          el('span', { text: a.zona }),
+          a.equipo ? ' · ' + a.equipo : '',
+          ' · ', el('span', { class: 'chip-tipo', text: a.tipo }),
+          mismaZona ? el('span', { class: 'chip misma-zona', text: 'mismo sitio' }) : null),
+        el('p', { class: 'texto', text: a.sintoma }),
+        a.causa ? el('p', { class: 'texto muted', text: 'Causa: ' + a.causa }) : null,
+        a.solucion ? el('p', { class: 'texto solucion', text: 'Solución: ' + a.solucion }) : null))));
   }
 
   /* ------------------------------------------------------- vista lista */
 
   function render(cont) {
-    const { el } = UI;
-    const zonas = opcionesZona();
-    const etiquetas = etiquetasUsadas();
-    if (filtro.zona && !zonas.some((z) => z.valor === filtro.zona)) filtro.zona = '';
+    const zonas = zonasConocidas();
+    const etiquetas = usados('etiquetas');
+    const tipos = Store.ajustes().tiposAveria.concat(usados('tipo').map((t) => t.texto)
+      .filter((t) => !Store.ajustes().tiposAveria.includes(t)));
+    if (filtro.zona && !zonas.some((z) => z.clave === filtro.zona)) filtro.zona = '';
     if (filtro.etiqueta && !etiquetas.some((t) => t.clave === filtro.etiqueta)) filtro.etiqueta = '';
 
     const lista = el('div', { class: 'lista-averias' });
     const contador = el('p', { class: 'muted contador', 'aria-live': 'polite' });
+    const barraSel = el('div', { class: 'acciones sin-margen' });
 
     const btnSP = el('button', {
-      type: 'button',
-      class: 'btn secundario',
-      text: 'Buscar en SharePoint',
+      type: 'button', class: 'btn secundario', text: 'Buscar en SharePoint',
       title: 'Abre la búsqueda de SharePoint en una pestaña nueva con el texto del buscador',
-      disabled: !filtro.q.trim(),
+      disabled: !filtro.q.trim() || !Store.ajustes().sharePointBusqueda,
       onclick: () => {
         const q = filtro.q.trim();
-        if (q) window.open(C.sharePointBusqueda + encodeURIComponent(q), '_blank', 'noopener');
+        if (q) window.open(Store.ajustes().sharePointBusqueda + encodeURIComponent(q), '_blank', 'noopener');
       },
     });
 
     const buscador = el('input', {
-      type: 'search',
-      id: 'buscadorAverias',
-      placeholder: 'Buscar en todas las averías…',
-      'aria-label': 'Buscar averías',
-      value: filtro.q,
-      oninput: (e) => {
-        filtro.q = e.target.value;
-        btnSP.disabled = !filtro.q.trim();
-        pintar();
-      },
+      type: 'search', id: 'buscadorAverias', placeholder: 'Buscar síntoma, causa, solución, equipo…',
+      'aria-label': 'Buscar averías', value: filtro.q,
+      oninput: (e) => { filtro.q = e.target.value; btnSP.disabled = !filtro.q.trim() || !Store.ajustes().sharePointBusqueda; pintar(); },
       onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); },
     });
 
-    const sel = (clave, etiquetaAria, primera, opciones) => el('select', {
-      'aria-label': etiquetaAria,
+    const sel = (clave, aria, primera, opciones) => el('select', {
+      'aria-label': aria,
       onchange: (e) => { filtro[clave] = e.target.value; pintar(); },
     },
     el('option', { value: '', text: primera }),
     opciones.map((o) => el('option', { value: o.valor, text: o.texto, selected: filtro[clave] === o.valor })));
 
-    const selZona = sel('zona', 'Filtrar por zona', 'Todas las zonas', zonas);
-    const selTipo = sel('tipo', 'Filtrar por tipo', 'Todos los tipos', C.tiposAveria.map((t) => ({ valor: t, texto: t })));
-    const selEtq = sel('etiqueta', 'Filtrar por etiqueta', 'Todas las etiquetas',
-      etiquetas.map((t) => ({ valor: t.clave, texto: `${t.texto} (${t.n})` })));
+    const fecha = (clave, aria) => el('input', {
+      type: 'date', value: filtro[clave], 'aria-label': aria, title: aria,
+      onchange: (e) => { filtro[clave] = Util.esFechaISO(e.target.value) ? e.target.value : ''; pintar(); },
+    });
 
+    let res = [];
     function pintar() {
       const palabras = Util.norm(filtro.q).split(/\s+/).filter(Boolean);
-      const res = ordenar(Store.averias()).filter((a) => {
-        if (filtro.zona && zonaClave(a) !== filtro.zona) return false;
+      res = ordenar(Store.averias()).filter((a) => {
+        if (filtro.zona && Util.norm(a.zona) !== filtro.zona) return false;
         if (filtro.tipo && a.tipo !== filtro.tipo) return false;
         if (filtro.etiqueta && !a.etiquetas.some((t) => Util.norm(t) === filtro.etiqueta)) return false;
+        if (filtro.desde && a.fecha < filtro.desde) return false;
+        if (filtro.hasta && a.fecha > filtro.hasta) return false;
         if (palabras.length) {
           const txt = textoBusqueda(a);
           if (!palabras.every((p) => txt.includes(p))) return false;
         }
         return true;
       });
+      for (const id of [...seleccion]) if (!res.some((a) => a.id === id)) seleccion.delete(id);
       const total = Store.averias().length;
-      contador.textContent = total === res.length
-        ? `${total} ${total === 1 ? 'avería' : 'averías'}`
-        : `${res.length} de ${total} averías`;
+      contador.textContent = total === res.length ? Util.plural(total, 'avería', 'averías') : `${res.length} de ${total} averías`;
+      const n = seleccion.size;
+      UI.llenar(barraSel,
+        el('label', { class: 'check' }, UI.casillaTodos(res.map((a) => a.id), seleccion, pintar), 'Seleccionar todas'),
+        el('button', {
+          type: 'button', class: 'btn secundario', disabled: !res.length,
+          text: n ? `✉ Enviar seleccionadas (${n})` : `✉ Enviar por correo (${res.length})`,
+          onclick: () => enviar(n ? res.filter((a) => seleccion.has(a.id)) : res),
+        }));
       UI.llenar(lista, ...(res.length
         ? res.map(tarjeta)
         : [el('p', { class: 'vacio', text: total ? 'Ninguna avería coincide con la búsqueda.' : 'Todavía no hay averías registradas.' })]));
     }
 
     function tarjeta(a) {
-      return el('article', { class: 'averia' },
+      return el('article', { class: 'averia' + (seleccion.has(a.id) ? ' seleccionada' : '') },
         el('header', { class: 'averia-cab' },
+          UI.casilla(a.id, seleccion, pintar, 'Seleccionar avería'),
           el('span', { class: 'fecha', text: Util.fmt(a.fecha) }),
-          el('span', { class: 'zona', text: Store.zonaNombre(a) }),
-          a.motor ? el('span', { class: 'equipo', tabindex: '0', dataset: { tip: tipEquipo(a) }, text: 'Motor/equipo: ' + a.motor }) : null,
-          el('span', { class: 'chip-tipo', text: a.tipo }),
-          a.paradaMin != null ? el('span', { class: 'parada', text: 'Parada: ' + Util.fmtMin(a.paradaMin) }) : null),
+          el('span', { class: 'zona', text: a.zona }),
+          a.equipo ? el('span', { class: 'equipo', text: a.equipo }) : null,
+          el('span', { class: 'chip-tipo', text: a.tipo })),
         campo('Síntoma', a.sintoma),
         campo('Causa', a.causa),
-        campo('Solución aplicada', a.solucion),
+        campo('Solución aplicada', a.solucion, 'solucion'),
         a.etiquetas.length ? el('div', { class: 'chips' }, a.etiquetas.map((t) => el('button', {
-          type: 'button',
-          class: 'chip',
-          text: t,
-          title: 'Filtrar por esta etiqueta',
+          type: 'button', class: 'chip', text: t, title: 'Filtrar por esta etiqueta',
           onclick: () => { filtro.etiqueta = Util.norm(t); App.refrescar(); },
         }))) : null,
         a.enlaces.length ? el('ul', { class: 'enlaces' }, a.enlaces.map((u) => el('li', {},
           el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', title: u, text: textoEnlace(u) })))) : null,
+        UI.firma(a),
         el('div', { class: 'acciones' },
-          el('button', { type: 'button', class: 'btn ghost pequeno', text: 'Editar', onclick: () => abrirFormulario(a.id) }),
-          UI.botonBorrar('Borrar', () => { Store.borrarAveria(a.id); UI.toast('Avería borrada'); }, { pequeno: true })));
+          el('button', { type: 'button', class: 'btn ghost pequeno', text: 'Editar', onclick: () => Auth.con(() => abrirFormulario(a.id)) }),
+          UI.botonBorrar('Borrar', () => Auth.con(() => { Store.borrarAveria(a.id); UI.toast('Avería borrada'); }), { pequeno: true })));
     }
 
-    function campo(nombre, valor) {
+    function campo(nombre, valor, clase) {
       if (!valor) return null;
-      return el('div', { class: 'campo' }, el('span', { class: 'campo-nombre', text: nombre }), el('p', { class: 'texto', text: valor }));
+      return el('div', { class: 'campo' }, el('span', { class: 'campo-nombre', text: nombre }), el('p', { class: 'texto' + (clase ? ' ' + clase : ''), text: valor }));
     }
 
     pintar();
     UI.llenar(cont,
       el('div', { class: 'vista-cab' },
         el('h1', { text: 'Registro de averías' }),
-        el('button', { type: 'button', class: 'btn', text: '+ Nueva avería', onclick: () => abrirFormulario(null) })),
+        el('button', { type: 'button', class: 'btn', text: '+ Nueva avería', onclick: () => Auth.con(() => abrirFormulario(null)) })),
+      el('p', { class: 'muted pista', text: 'Registro de averías y de cómo se solucionaron, para consultarlo cuando vuelvan a ocurrir. Es independiente del estado de los motores.' }),
       el('section', { class: 'panel' },
         el('div', { class: 'barra-busqueda' }, buscador, btnSP),
-        el('div', { class: 'filtros' }, selZona, selTipo, selEtq,
+        el('div', { class: 'filtros' },
+          sel('zona', 'Filtrar por zona', 'Todas las zonas', zonas.filter((z) => z.n).map((z) => ({ valor: z.clave, texto: z.texto }))),
+          sel('tipo', 'Filtrar por tipo', 'Todos los tipos', tipos.map((t) => ({ valor: t, texto: t }))),
+          sel('etiqueta', 'Filtrar por etiqueta', 'Todas las etiquetas', etiquetas.map((t) => ({ valor: t.clave, texto: `${t.texto} (${t.n})` }))),
+          el('span', { class: 'rango-fechas' }, fecha('desde', 'Desde'), '–', fecha('hasta', 'Hasta')),
           el('button', {
-            type: 'button',
-            class: 'btn ghost',
-            text: 'Quitar filtros',
-            onclick: () => { Object.assign(filtro, { q: '', zona: '', tipo: '', etiqueta: '' }); App.refrescar(); },
+            type: 'button', class: 'btn ghost', text: 'Quitar filtros',
+            onclick: () => { Object.assign(filtro, { q: '', zona: '', tipo: '', etiqueta: '', desde: '', hasta: '' }); App.refrescar(); },
           })),
-        contador),
+        el('div', { class: 'panel-cab sin-margen' }, contador, barraSel)),
       lista,
     );
   }
 
+  function enviar(lista) {
+    Correo.abrir({
+      asunto: lista.length === 1 ? `Avería: ${lista[0].zona}${lista[0].equipo ? ' · ' + lista[0].equipo : ''}` : `Registro de averías (${lista.length})`,
+      bloques: [{
+        titulo: 'Averías',
+        columnas: ['Fecha', 'Zona', 'Equipo', 'Tipo', 'Síntoma', 'Causa', 'Solución'],
+        filas: lista.map((a) => [Util.fmt(a.fecha), a.zona, a.equipo, a.tipo, a.sintoma, a.causa, a.solucion]),
+      }],
+    });
+  }
+
   /* ---------------------------------------------------------- formulario */
 
-  const $ = (id) => document.getElementById(id);
-
-  function rellenarZonas(valor) {
-    const { el } = UI;
-    UI.llenar($('avZona'),
-      el('option', { value: '', text: 'Elige mesa o zona…' }),
-      Store.mesas().map((m) => el('option', { value: m.id, text: m.nombre })),
-      el('option', { value: OTRA, text: 'Otra zona' }),
-    );
-    // Avería antigua de una mesa que ya no existe: mantenerla seleccionable.
-    if (valor && valor !== OTRA && !Store.mesa(valor)) {
-      const a = Store.averia(editandoId);
-      $('avZona').insertBefore(el('option', { value: valor, text: (a ? Store.zonaNombre(a) : valor) + ' (mesa eliminada)' }), $('avZona').lastChild);
-    }
-    $('avZona').value = valor || '';
-  }
-
-  function actualizarZona() {
-    const otra = $('avZona').value === OTRA;
-    $('avZonaOtraWrap').hidden = !otra;
-    $('avZonaOtra').required = otra;
-    // Sugerencias de número de motor según la mesa.
-    const mesa = Store.mesa($('avZona').value);
-    const dl = $('avMotoresLista');
-    UI.llenar(dl);
-    if (mesa) for (let n = 1; n <= mesa.motores; n++) dl.append(UI.el('option', { value: String(n) }));
-    pintarSimilares();
-  }
-
-  function pintarEtiquetasSugeridas() {
-    const { el } = UI;
-    const actuales = new Set($('avEtiquetas').value.split(',').map((t) => Util.norm(t.trim())).filter(Boolean));
-    const sugeridas = etiquetasUsadas().filter((t) => !actuales.has(t.clave)).slice(0, 15);
-    UI.llenar($('avEtiquetasSugeridas'), ...sugeridas.map((t) => el('button', {
-      type: 'button',
-      class: 'chip',
-      text: '+ ' + t.texto,
-      onclick: () => {
-        const v = $('avEtiquetas').value.trim().replace(/,\s*$/, '');
-        $('avEtiquetas').value = v ? v + ', ' + t.texto : t.texto;
-        pintarEtiquetasSugeridas();
-      },
-    })));
-  }
-
-  /** Averías ya registradas parecidas al síntoma que se está escribiendo. */
-  function similares(texto, mesaId, zonaOtra) {
-    const qs = [...new Set(Util.palabras(texto))];
-    if (!qs.length) return [];
-    const coincide = (q, t) => q === t || (q.length >= 4 && t.length >= 4 && (t.startsWith(q) || q.startsWith(t)));
-    const res = [];
-    for (const a of Store.averias()) {
-      const ps = [...new Set(Util.palabras([a.sintoma, a.causa, a.solucion, a.etiquetas.join(' ')].join(' ')))];
-      const comunes = qs.filter((q) => ps.some((t) => coincide(q, t))).length;
-      if (!comunes) continue;
-      const mismaZona = mesaId && mesaId !== OTRA
-        ? a.mesaId === mesaId
-        : mesaId === OTRA && !!zonaOtra && !a.mesaId && Util.norm(a.zonaOtra) === Util.norm(zonaOtra);
-      res.push({ a, comunes, mismaZona, puntos: comunes + (mismaZona ? 1.5 : 0) });
-    }
-    return res.sort((x, y) => y.puntos - x.puntos || y.a.fecha.localeCompare(x.a.fecha)).slice(0, 5);
-  }
-
-  let temporizadorSimilares = null;
-  function pintarSimilares() {
-    clearTimeout(temporizadorSimilares);
-    temporizadorSimilares = setTimeout(() => {
-      const caja = $('avSimilares');
-      if (editandoId) { caja.hidden = true; return; }
-      const res = similares($('avSintoma').value, $('avZona').value, $('avZonaOtra').value);
-      if (!res.length) { caja.hidden = true; UI.llenar(caja); return; }
-      const { el } = UI;
-      caja.hidden = false;
-      UI.llenar(caja,
-        el('p', { class: 'similares-titulo', text: 'Averías parecidas ya registradas:' }),
-        el('ul', {}, res.map(({ a, mismaZona }) => el('li', {},
-          el('div', { class: 'similar-cab' },
-            el('strong', { text: Util.fmt(a.fecha) }), ' · ',
-            el('span', { text: Store.zonaNombre(a) }),
-            a.motor ? ' · ' + (/^\d+$/.test(a.motor) ? 'Motor ' + a.motor : a.motor) : '',
-            ' · ', el('span', { class: 'chip-tipo', text: a.tipo }),
-            mismaZona ? el('span', { class: 'chip misma-zona', text: 'misma zona' }) : null),
-          el('p', { class: 'texto', text: a.sintoma }),
-          a.causa ? el('p', { class: 'texto muted', text: 'Causa: ' + a.causa }) : null,
-          a.solucion ? el('p', { class: 'texto muted', text: 'Solución: ' + a.solucion }) : null))),
-      );
-    }, 150);
-  }
-
-  /**
-   * Abre el formulario de avería.
-   * @param {string|null} id  avería a editar, o null para una nueva
-   * @param {{mesaId?:string, motor?:string}} [previo]  valores iniciales de una nueva
-   */
-  function abrirFormulario(id, previo) {
+  function abrirFormulario(id) {
     const a = id ? Store.averia(id) : null;
-    editandoId = a ? a.id : null;
-    $('avTitulo').textContent = a ? 'Editar avería' : 'Nueva avería';
-    $('avFecha').value = a ? a.fecha : Util.hoyISO();
-    rellenarZonas(a ? (a.mesaId || OTRA) : (previo && previo.mesaId) || '');
-    $('avZonaOtra').value = a ? a.zonaOtra : '';
-    $('avMotor').value = a ? a.motor : (previo && previo.motor) || '';
-    UI.llenar($('avTipo'), ...C.tiposAveria.map((t) => UI.el('option', { value: t, text: t })));
-    if (a && !C.tiposAveria.includes(a.tipo)) $('avTipo').append(UI.el('option', { value: a.tipo, text: a.tipo }));
-    $('avTipo').value = a ? a.tipo : C.tiposAveria[0];
-    $('avSintoma').value = a ? a.sintoma : '';
-    $('avCausa').value = a ? a.causa : '';
-    $('avSolucion').value = a ? a.solucion : '';
-    $('avParada').value = a && a.paradaMin != null ? String(a.paradaMin) : '';
-    $('avEtiquetas').value = a ? a.etiquetas.join(', ') : '';
-    $('avEnlaces').value = a ? a.enlaces.join('\n') : '';
-    $('avSimilares').hidden = true;
-    UI.error('avError', '');
-    actualizarZona();
-    pintarEtiquetasSugeridas();
-    $('dlgAveria').showModal();
-    (previo && previo.mesaId ? $('avSintoma') : $('avZona')).focus();
-  }
+    const err = el('p', { class: 'form-error', role: 'alert', hidden: true });
+    const listaZonas = 'dl-zonas-' + Util.uid();
+    const listaEquipos = 'dl-equipos-' + Util.uid();
+    const tipos = Store.ajustes().tiposAveria.slice();
+    if (a && !tipos.includes(a.tipo)) tipos.push(a.tipo);
 
-  function guardarFormulario(e) {
-    e.preventDefault();
-    const zona = $('avZona').value;
-    const paradaTxt = $('avParada').value.trim().replace(',', '.');
-    const enlaces = $('avEnlaces').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const etiquetas = [];
-    for (const t of $('avEtiquetas').value.split(',').map((s) => s.trim()).filter(Boolean)) {
-      if (!etiquetas.some((x) => Util.norm(x) === Util.norm(t))) etiquetas.push(t);
-    }
+    const f = {
+      fecha: el('input', { type: 'date', value: a ? a.fecha : Util.hoyISO() }),
+      zona: el('input', { type: 'text', list: listaZonas, maxlength: '120', value: a ? a.zona : '', placeholder: 'p. ej. Mesa 7 o Grupo hidráulico' }),
+      equipo: el('input', { type: 'text', list: listaEquipos, maxlength: '120', value: a ? a.equipo : '', placeholder: 'p. ej. Motor 12, bomba, variador…' }),
+      tipo: el('select', {}, tipos.map((t) => el('option', { value: t, text: t, selected: a ? a.tipo === t : false }))),
+      sintoma: el('textarea', { rows: '2', value: a ? a.sintoma : '' }),
+      causa: el('textarea', { rows: '2', value: a ? a.causa : '' }),
+      solucion: el('textarea', { rows: '3', value: a ? a.solucion : '' }),
+      etiquetas: el('input', { type: 'text', value: a ? a.etiquetas.join(', ') : '', placeholder: 'p. ej. rodamiento, encoder, turno noche' }),
+      enlaces: el('textarea', { rows: '2', value: a ? a.enlaces.join('\n') : '', placeholder: 'https://…' }),
+    };
+    const sugeridas = el('div', { class: 'chips' });
+    const caja = el('div', { class: 'similares', 'aria-live': 'polite', hidden: true });
 
-    if (!Util.esFechaISO($('avFecha').value)) return UI.error('avError', 'Indica una fecha válida.', 'avFecha');
-    if (!zona) return UI.error('avError', 'Elige la mesa o zona de la avería.', 'avZona');
-    if (zona === OTRA && !$('avZonaOtra').value.trim()) return UI.error('avError', 'Escribe el nombre de la zona.', 'avZonaOtra');
-    let paradaMin = null;
-    if (paradaTxt) {
-      paradaMin = Number(paradaTxt);
-      if (!isFinite(paradaMin) || paradaMin < 0) return UI.error('avError', 'El tiempo de parada debe ser un número de minutos (0 o más).', 'avParada');
+    function pintarEtiquetas() {
+      const actuales = new Set(f.etiquetas.value.split(',').map((t) => Util.norm(t.trim())).filter(Boolean));
+      UI.llenar(sugeridas, usados('etiquetas').filter((t) => !actuales.has(t.clave)).slice(0, 15).map((t) => el('button', {
+        type: 'button', class: 'chip', text: '+ ' + t.texto,
+        onclick: () => {
+          const v = f.etiquetas.value.trim().replace(/,\s*$/, '');
+          f.etiquetas.value = v ? v + ', ' + t.texto : t.texto;
+          pintarEtiquetas();
+        },
+      })));
     }
-    const malo = enlaces.findIndex((u) => !Util.esEnlace(u));
-    if (malo >= 0) {
-      return UI.error('avError', `El enlace de la línea ${malo + 1} no es válido: debe empezar por https:// y no tener espacios.`, 'avEnlaces');
-    }
+    let t = null;
+    const buscarParecidas = () => {
+      clearTimeout(t);
+      t = setTimeout(() => pintarSimilares(caja, f.sintoma.value + ' ' + f.causa.value, f.zona.value + ' ' + f.equipo.value, a && a.id), 200);
+    };
+    [f.sintoma, f.causa, f.zona, f.equipo].forEach((c) => c.addEventListener('input', buscarParecidas));
+    f.etiquetas.addEventListener('input', pintarEtiquetas);
 
-    const editando = editandoId;
-    const res = Store.guardarAveria({
-      id: editando,
-      fecha: $('avFecha').value,
-      mesaId: zona === OTRA ? '' : zona,
-      zonaOtra: zona === OTRA ? $('avZonaOtra').value.trim() : '',
-      motor: $('avMotor').value.trim(),
-      tipo: $('avTipo').value,
-      sintoma: $('avSintoma').value.trim(),
-      causa: $('avCausa').value.trim(),
-      solucion: $('avSolucion').value.trim(),
-      paradaMin,
-      etiquetas,
-      enlaces,
+    const d = UI.dialogo({
+      titulo: a ? 'Editar avería' : 'Nueva avería',
+      ancho: 'ancho',
+      form: true,
+      cuerpo: [
+        el('datalist', { id: listaZonas }, zonasConocidas().map((z) => el('option', { value: z.texto }))),
+        el('datalist', { id: listaEquipos }, usados('equipo').map((z) => el('option', { value: z.texto }))),
+        el('div', { class: 'rejilla-form' },
+          el('label', {}, 'Fecha', f.fecha),
+          el('label', {}, 'Zona *', f.zona),
+          el('label', {}, 'Equipo', f.equipo),
+          el('label', {}, 'Tipo', f.tipo)),
+        el('label', {}, 'Síntoma', f.sintoma),
+        caja,
+        el('label', {}, 'Causa', f.causa),
+        el('label', {}, 'Solución aplicada', f.solucion),
+        el('label', {}, 'Etiquetas (separadas por comas)', f.etiquetas),
+        sugeridas,
+        el('label', {}, 'Enlaces a documentos de SharePoint (uno por línea)', f.enlaces),
+        a ? UI.firma(a) : null,
+        err,
+      ],
+      pie: [UI.botonCancelar(), el('button', { type: 'submit', class: 'btn', text: 'Guardar avería' })],
+      alEnviar: () => {
+        const enlaces = f.enlaces.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        const etiquetas = [];
+        for (const x of f.etiquetas.value.split(',').map((s) => s.trim()).filter(Boolean)) {
+          if (!etiquetas.some((y) => Util.norm(y) === Util.norm(x))) etiquetas.push(x);
+        }
+        if (!Util.esFechaISO(f.fecha.value)) return UI.error(err, 'Indica una fecha válida.', f.fecha);
+        if (!f.zona.value.trim()) return UI.error(err, 'Indica la zona de la avería.', f.zona);
+        if (!f.sintoma.value.trim() && !f.solucion.value.trim()) return UI.error(err, 'Escribe al menos el síntoma o la solución.', f.sintoma);
+        const malo = enlaces.findIndex((u) => !Util.esEnlace(u));
+        if (malo >= 0) return UI.error(err, `El enlace de la línea ${malo + 1} no es válido: debe empezar por https:// y no tener espacios.`, f.enlaces);
+        // Usa la forma ya escrita de una zona existente (evita «mesa 7» y «Mesa 7»).
+        const zonaExistente = zonasConocidas().find((z) => z.clave === Util.norm(f.zona.value.trim()));
+        d.close();
+        Store.guardarAveria({
+          id: a ? a.id : null,
+          fecha: f.fecha.value,
+          zona: zonaExistente ? zonaExistente.texto : f.zona.value.trim(),
+          equipo: f.equipo.value.trim(),
+          tipo: f.tipo.value,
+          sintoma: f.sintoma.value.trim(),
+          causa: f.causa.value.trim(),
+          solucion: f.solucion.value.trim(),
+          etiquetas,
+          enlaces,
+        });
+        UI.toast(a ? 'Avería actualizada' : 'Avería registrada');
+      },
     });
-    $('dlgAveria').close();
-    UI.toast(editando ? 'Avería actualizada' : 'Avería registrada');
-    editandoId = null;
-    return res;
-  }
-
-  /* -------------------------------------------------------- estadísticas */
-
-  function filasStats(desde) {
-    const mapa = new Map();
-    const fila = (k, base) => {
-      if (!mapa.has(k)) mapa.set(k, Object.assign({ averias: 0, incidencias: 0, parada: 0, ultima: '', tipos: {} }, base));
-      return mapa.get(k);
-    };
-    for (const a of Store.averias()) {
-      if (desde && a.fecha < desde) continue;
-      const mesa = a.mesaId ? Store.mesa(a.mesaId) : null;
-      const n = Util.motorNum(a.motor);
-      let r;
-      if (mesa && n && n <= mesa.motores) {
-        r = fila(mesa.id + '#' + n, { mesa, n, zona: mesa.nombre, zonaClave: 'm:' + mesa.id, equipo: 'Motor ' + n, orden: n });
-      } else {
-        const zk = zonaClave(a);
-        r = fila(zk + '|' + Util.norm(a.motor), { zona: Store.zonaNombre(a), zonaClave: zk, equipo: a.motor || '(sin indicar)', orden: 1e9 });
-      }
-      r.averias++;
-      r.parada += a.paradaMin || 0;
-      if (a.fecha > r.ultima) r.ultima = a.fecha;
-      r.tipos[a.tipo] = (r.tipos[a.tipo] || 0) + 1;
-    }
-    for (const mesa of Store.mesas()) {
-      for (let n = 1; n <= mesa.motores; n++) {
-        const m = Store.motor(mesa.id, n);
-        const fechas = m.historial.map((h) => h.fechaInicio);
-        if (m.estado !== 'servicio') fechas.push(m.fechaInicio);
-        const cuenta = fechas.filter((f) => !desde || !f || f >= desde).length;
-        if (cuenta) fila(mesa.id + '#' + n, { mesa, n, zona: mesa.nombre, zonaClave: 'm:' + mesa.id, equipo: 'Motor ' + n, orden: n }).incidencias += cuenta;
-      }
-    }
-    return [...mapa.values()];
-  }
-
-  function renderStats(cont) {
-    const { el } = UI;
-    const zonas = opcionesZona();
-    if (filtroStats.zona && !zonas.some((z) => z.valor === filtroStats.zona)) filtroStats.zona = '';
-    const periodos = [
-      { valor: '', texto: 'Todo el historial' },
-      { valor: '30', texto: 'Últimos 30 días' },
-      { valor: '90', texto: 'Últimos 90 días' },
-      { valor: '365', texto: 'Último año' },
-    ];
-    const desde = filtroStats.periodo ? Util.sumarDiasISO(-Number(filtroStats.periodo)) : '';
-
-    let filas = filasStats(desde);
-    if (filtroStats.zona) filas = filas.filter((r) => r.zonaClave === filtroStats.zona);
-    filas.sort((a, b) => b.averias - a.averias || b.incidencias - a.incidencias || b.parada - a.parada ||
-      a.zona.localeCompare(b.zona, 'es') || a.orden - b.orden);
-
-    const totalAv = filas.reduce((s, r) => s + r.averias, 0);
-    const totalParada = filas.reduce((s, r) => s + r.parada, 0);
-    const porTipo = {};
-    for (const r of filas) for (const [t, c] of Object.entries(r.tipos)) porTipo[t] = (porTipo[t] || 0) + c;
-    const maxAv = Math.max(1, ...filas.map((r) => r.averias));
-
-    const sel = (clave, aria, opciones) => el('select', {
-      'aria-label': aria,
-      onchange: (e) => { filtroStats[clave] = e.target.value; App.refrescar(); },
-    }, opciones.map((o) => el('option', { value: o.valor, text: o.texto, selected: filtroStats[clave] === o.valor })));
-
-    const tipoFrecuente = (r) => {
-      const e = Object.entries(r.tipos).sort((a, b) => b[1] - a[1]);
-      return e.length ? `${e[0][0]} (${e[0][1]})` : '—';
-    };
-    const tip = (r) => {
-      const lineas = [`${r.zona} · ${r.equipo}`, `Averías: ${r.averias} · Incidencias: ${r.incidencias}`];
-      if (r.parada) lineas.push(`Parada acumulada: ${Util.fmtMin(r.parada)}`);
-      for (const [t, c] of Object.entries(r.tipos).sort((a, b) => b[1] - a[1])) lineas.push(`  ${t}: ${c}`);
-      if (r.ultima) lineas.push(`Última avería: ${Util.fmt(r.ultima)}`);
-      return lineas.join('\n');
-    };
-
-    UI.llenar(cont,
-      el('div', { class: 'vista-cab' },
-        el('h1', { text: 'Estadísticas de averías por motor' }),
-        el('div', { class: 'filtros' },
-          sel('zona', 'Filtrar por zona', [{ valor: '', texto: 'Todas las zonas' }].concat(zonas)),
-          sel('periodo', 'Periodo', periodos))),
-      el('div', { class: 'kpis' },
-        el('div', { class: 'kpi' }, el('span', { class: 'kpi-valor', text: String(totalAv) }), el('span', { class: 'kpi-txt', text: 'averías' })),
-        el('div', { class: 'kpi' }, el('span', { class: 'kpi-valor', text: Util.fmtMin(totalParada) }), el('span', { class: 'kpi-txt', text: 'de parada' })),
-        el('div', { class: 'kpi' }, el('span', { class: 'kpi-valor', text: String(filas.length) }), el('span', { class: 'kpi-txt', text: 'motores/equipos afectados' }))),
-      Object.keys(porTipo).length
-        ? el('div', { class: 'chips por-tipo' }, Object.entries(porTipo).sort((a, b) => b[1] - a[1])
-          .map(([t, c]) => el('span', { class: 'chip-tipo', text: `${t}: ${c}` })))
-        : null,
-      el('section', { class: 'panel' },
-        filas.length
-          ? el('div', { class: 'tabla-wrap' }, el('table', { class: 'tabla' },
-            el('thead', {}, el('tr', {},
-              ['Zona', 'Motor / equipo', 'Averías', 'Incidencias', 'Parada total', 'Última avería', 'Tipo más frecuente']
-                .map((t) => el('th', { text: t })))),
-            el('tbody', {}, filas.map((r) => el('tr', {
-              class: r.mesa ? 'clic' : '',
-              tabindex: r.mesa ? '0' : null,
-              dataset: { tip: tip(r) },
-              onclick: r.mesa ? () => Motores.abrirFicha(r.mesa.id, r.n) : null,
-              onkeydown: r.mesa ? (e) => { if (e.key === 'Enter') Motores.abrirFicha(r.mesa.id, r.n); } : null,
-            },
-            el('td', { text: r.zona }),
-            el('td', { text: r.equipo }),
-            el('td', { class: 'num' },
-              el('span', { class: 'barra-celda' },
-                el('span', { class: 'barra-dato', style: `width:${Math.round((r.averias / maxAv) * 100)}%` }),
-                el('span', { text: String(r.averias) }))),
-            el('td', { class: 'num', text: String(r.incidencias) }),
-            el('td', { class: 'num', text: r.parada ? Util.fmtMin(r.parada) : '—' }),
-            el('td', { text: Util.fmt(r.ultima) }),
-            el('td', { text: tipoFrecuente(r) }))))))
-          : el('p', { class: 'vacio', text: 'No hay averías ni incidencias en el periodo elegido.' })),
-      el('p', { class: 'muted pista', text: 'Pasa el ratón por una fila para ver el desglose por tipo. Pulsa un motor para abrir su ficha. Las incidencias son las del menú Motores (abiertas y del historial).' }),
-    );
+    pintarEtiquetas();
+    (a ? f.sintoma : f.zona).focus();
   }
 
   /* ----------------------------------------------------------------- CSV */
 
   function exportarCSV() {
-    const celda = (v, esTexto = true) => {
-      let s = v == null ? '' : String(v);
-      // Evita que Excel interprete el texto como fórmula.
-      if (esTexto && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
-      return '"' + s.replace(/"/g, '""') + '"';
-    };
-    const cab = ['Fecha', 'Zona', 'Motor/equipo', 'Tipo', 'Síntoma', 'Causa', 'Solución aplicada', 'Parada (min)', 'Etiquetas', 'Enlaces'];
-    const filas = ordenar(Store.averias()).map((a) => [
-      celda(Util.fmt(a.fecha), false),
-      celda(Store.zonaNombre(a)),
-      celda(a.motor),
-      celda(a.tipo),
-      celda(a.sintoma),
-      celda(a.causa),
-      celda(a.solucion),
-      a.paradaMin == null ? '' : String(a.paradaMin).replace('.', ','),
-      celda(a.etiquetas.join(', ')),
-      celda(a.enlaces.join(' | ')),
-    ].join(';'));
-    const csv = '﻿' + [cab.map((c) => celda(c)).join(';')].concat(filas).join('\r\n') + '\r\n';
-    UI.descargar(`averias-${Util.hoyISO()}.csv`, csv, 'text/csv;charset=utf-8');
-    return csv;
+    UI.descargarCSV(`averias-${Util.hoyISO()}.csv`,
+      ['Fecha', 'Zona', 'Equipo', 'Tipo', 'Síntoma', 'Causa', 'Solución aplicada', 'Etiquetas', 'Enlaces', 'Registrada por', 'Modificada por'],
+      ordenar(Store.averias()).map((a) => [Util.fmt(a.fecha), a.zona, a.equipo, a.tipo, a.sintoma, a.causa, a.solucion,
+        a.etiquetas.join(', '), a.enlaces.join(' | '), a.creadoPor, a.modificadoPor]));
   }
 
-  function iniciar() {
-    $('formAveria').addEventListener('submit', guardarFormulario);
-    $('avZona').addEventListener('change', actualizarZona);
-    $('avZonaOtra').addEventListener('input', pintarSimilares);
-    $('avSintoma').addEventListener('input', pintarSimilares);
-    $('avEtiquetas').addEventListener('input', pintarEtiquetasSugeridas);
-    $('dlgAveria').addEventListener('close', () => { editandoId = null; });
-  }
-
-  return { iniciar, render, renderStats, abrirFormulario, exportarCSV, similares };
+  return { render, abrirFormulario, exportarCSV, similares, pintarSimilares, usados };
 })();

@@ -2,21 +2,37 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Motores y averías · Laminación</title>
+  <meta name="format-detection" content="telephone=no">
+  <title>Motores y averías</title>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <header class="barra">
+  <!-- Aviso para navegadores que no pueden ejecutar la aplicación (Internet Explorer, Safari antiguo…).
+       Se muestra con un script compatible con cualquier navegador al final de la página. -->
+  <div id="incompatible" style="display:none; max-width:640px; margin:40px auto; padding:20px 24px; font-family:Segoe UI, Arial, sans-serif; font-size:16px; line-height:1.5; color:#111; background:#fff8e1; border:2px solid #d4a017; border-radius:12px;">
+    <h1 style="font-size:22px; margin:0 0 10px;">Este navegador no es compatible</h1>
+    <p>La aplicación necesita un navegador actual. Ábrela con <strong>Microsoft Edge</strong> o <strong>Google Chrome</strong>:
+      clic derecho sobre <strong>index.html</strong> → <strong>Abrir con</strong> → <strong>Microsoft Edge</strong>.</p>
+    <p>Si ya estás en Edge y ves el icono de Internet Explorer a la izquierda de la barra de direcciones, Edge está en
+      «modo Internet Explorer». Sal de ese modo o pide a informática que no lo use para este archivo.</p>
+    <p>En iPhone o iPad la aplicación tiene que estar publicada en una dirección web (https://…) y abrirse con Safari.
+      Abriendo el archivo desde la app Archivos o desde un correo no funciona.</p>
+    <p id="incompatibleDetalle" style="color:#555; font-size:14px;"></p>
+  </div>
+
+  <header class="barra" id="barra">
     <div class="barra-in">
-      <a class="marca" href="#/motores">Motores <span>· Laminación</span></a>
       <nav class="pestanas" aria-label="Menú principal">
         <a href="#/motores" data-vista="motores">Motores</a>
         <a href="#/averias" data-vista="averias">Averías</a>
+        <a href="#/almacen" data-vista="almacen">Almacén <span class="contador-pestana" hidden></span></a>
         <a href="#/estadisticas" data-vista="estadisticas">Estadísticas</a>
         <a href="#/ajustes" data-vista="ajustes">Ajustes</a>
       </nav>
+      <div id="usuarioActual" class="usuario-actual"></div>
     </div>
   </header>
 
@@ -25,136 +41,40 @@
 
   <noscript><p class="contenedor">Esta aplicación necesita JavaScript activado.</p></noscript>
 
-  <!-- Ficha de motor -->
-  <dialog id="dlgFicha" class="dlg dlg-ancho" aria-labelledby="fichaTitulo">
-    <div class="dlg-cab">
-      <h2 id="fichaTitulo">Motor</h2>
-      <button type="button" class="btn ghost icono" data-cerrar aria-label="Cerrar">✕</button>
-    </div>
-    <div id="fichaCuerpo" class="dlg-cuerpo"></div>
-  </dialog>
-
-  <!-- Añadir / editar incidencia -->
-  <dialog id="dlgIncidencia" class="dlg" aria-labelledby="incTitulo">
-    <form id="formIncidencia" novalidate>
-      <div class="dlg-cab">
-        <h2 id="incTitulo">Incidencia</h2>
-        <button type="button" class="btn ghost icono" data-cerrar aria-label="Cerrar">✕</button>
-      </div>
-      <div class="dlg-cuerpo">
-        <p id="incMotor" class="muted"></p>
-        <label>Estado
-          <select id="incEstado">
-            <option value="incidencia">Con incidencia</option>
-            <option value="fuera">Fuera de servicio</option>
-          </select>
-        </label>
-        <label>Descripción del problema
-          <textarea id="incDescripcion" rows="3" required></textarea>
-        </label>
-        <label>Fecha de inicio
-          <input type="date" id="incFecha" required>
-        </label>
-        <label>Notas
-          <textarea id="incNotas" rows="3"></textarea>
-        </label>
-        <p id="incError" class="form-error" role="alert" hidden></p>
-      </div>
-      <div class="dlg-pie">
-        <button type="button" class="btn ghost" data-cerrar>Cancelar</button>
-        <button type="submit" class="btn">Guardar</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Marcar reparado -->
-  <dialog id="dlgReparar" class="dlg" aria-labelledby="repTitulo">
-    <form id="formReparar" novalidate>
-      <div class="dlg-cab">
-        <h2 id="repTitulo">Marcar reparado</h2>
-        <button type="button" class="btn ghost icono" data-cerrar aria-label="Cerrar">✕</button>
-      </div>
-      <div class="dlg-cuerpo">
-        <p id="repMotor" class="muted texto"></p>
-        <label>Fecha de reparación
-          <input type="date" id="repFecha" required>
-        </label>
-        <label>Notas de la reparación (opcional)
-          <textarea id="repNotas" rows="3"></textarea>
-        </label>
-        <p class="muted">La incidencia pasa al historial del motor con esta fecha de fin.</p>
-        <p id="repError" class="form-error" role="alert" hidden></p>
-      </div>
-      <div class="dlg-pie">
-        <button type="button" class="btn ghost" data-cerrar>Cancelar</button>
-        <button type="submit" class="btn ok">Marcar reparado</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Nueva / editar avería -->
-  <dialog id="dlgAveria" class="dlg dlg-ancho" aria-labelledby="avTitulo">
-    <form id="formAveria" novalidate>
-      <div class="dlg-cab">
-        <h2 id="avTitulo">Nueva avería</h2>
-        <button type="button" class="btn ghost icono" data-cerrar aria-label="Cerrar">✕</button>
-      </div>
-      <div class="dlg-cuerpo">
-        <div class="rejilla-form">
-          <label>Fecha
-            <input type="date" id="avFecha" required>
-          </label>
-          <label>Mesa / zona *
-            <select id="avZona" required></select>
-          </label>
-          <label id="avZonaOtraWrap" hidden>Nombre de la zona *
-            <input type="text" id="avZonaOtra" maxlength="120">
-          </label>
-          <label>Nº de motor o equipo
-            <input type="text" id="avMotor" list="avMotoresLista" maxlength="120" placeholder="p. ej. 12 o Bomba hidráulica">
-            <datalist id="avMotoresLista"></datalist>
-          </label>
-          <label>Tipo
-            <select id="avTipo"></select>
-          </label>
-          <label>Tiempo de parada (minutos)
-            <input type="number" id="avParada" min="0" step="1" inputmode="numeric">
-          </label>
-        </div>
-        <label>Síntoma
-          <textarea id="avSintoma" rows="2"></textarea>
-        </label>
-        <div id="avSimilares" class="similares" aria-live="polite" hidden></div>
-        <label>Causa
-          <textarea id="avCausa" rows="2"></textarea>
-        </label>
-        <label>Solución aplicada
-          <textarea id="avSolucion" rows="2"></textarea>
-        </label>
-        <label>Etiquetas (separadas por comas)
-          <input type="text" id="avEtiquetas" placeholder="p. ej. rodamiento, encoder, turno noche">
-        </label>
-        <div id="avEtiquetasSugeridas" class="chips"></div>
-        <label>Enlaces a documentos de SharePoint (uno por línea)
-          <textarea id="avEnlaces" rows="2" placeholder="https://…"></textarea>
-        </label>
-        <p id="avError" class="form-error" role="alert" hidden></p>
-      </div>
-      <div class="dlg-pie">
-        <button type="button" class="btn ghost" data-cerrar>Cancelar</button>
-        <button type="submit" class="btn">Guardar avería</button>
-      </div>
-    </form>
-  </dialog>
-
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts clásicos (no módulos) para que funcione con doble clic (file://) -->
   <script src="js/config.js"></script>
   <script src="js/store.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/calendario.js"></script>
+  <script src="js/correo.js"></script>
   <script src="js/motores.js"></script>
   <script src="js/averias.js"></script>
+  <script src="js/almacen.js"></script>
+  <script src="js/estadisticas.js"></script>
+  <script src="js/ajustes.js"></script>
   <script src="js/app.js"></script>
+
+  <!-- Comprobación de compatibilidad: escrito a propósito en JavaScript antiguo para que funcione en cualquier navegador. -->
+  <script>
+    (function () {
+      var faltan = [];
+      if (!window.App) faltan.push('la aplicación no se ha podido cargar');
+      if (typeof window.HTMLDialogElement === 'undefined') faltan.push('ventanas de diálogo');
+      if (!(window.CSS && CSS.supports && CSS.supports('color', 'var(--x)'))) faltan.push('variables CSS');
+      if (!faltan.length) return;
+      var aviso = document.getElementById('incompatible');
+      aviso.style.display = 'block';
+      document.getElementById('incompatibleDetalle').appendChild(document.createTextNode('Detalle técnico: falta ' + faltan.join(', ') + '.'));
+      var ocultar = ['barra', 'avisos', 'vista'];
+      for (var i = 0; i < ocultar.length; i++) {
+        var e = document.getElementById(ocultar[i]);
+        if (e) e.style.display = 'none';
+      }
+    })();
+  </script>
 </body>
 </html>

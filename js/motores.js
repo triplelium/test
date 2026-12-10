@@ -1,192 +1,348 @@
 /*
- * Menú 1 – Motores: vista general, vista por mesa y ficha de motor.
- * Usa UI (definido en app.js) solo dentro de funciones, en tiempo de ejecución.
+ * Pestaña Motores: vista general (con filtro por fechas), vista por mesa,
+ * ficha de motor e incidencias (varias activas a la vez por motor).
  */
 window.Motores = (function () {
   'use strict';
 
-  const C = window.APP_CONFIG;
-  const etiqueta = (estado) => C.estados[estado] ? C.estados[estado].label : estado;
-  const filtro = { mesa: '', estado: '' };
-  let ficha = null; // { mesaId, n } mientras la ficha está abierta
+  const { el } = window.UI;
+  const filtro = { mesa: '', cat: '', sub: '', clase: '', desde: '', hasta: '' };
+  const seleccion = new Set();
+  let verCalendario = false;
+  let ficha = null; // { mesaId, n, cuerpo, titulo }
+
+  const CLASES = {
+    nueva: { texto: 'Nueva', orden: 0 },
+    resuelta: { texto: 'Resuelta', orden: 1 },
+    modificada: { texto: 'Modificada', orden: 2 },
+    anterior: { texto: 'Activa de antes', orden: 3 },
+  };
 
   /* ------------------------------------------------------------ ayudas */
 
-  function contar(mesa) {
-    const c = { servicio: 0, incidencia: 0, fuera: 0 };
-    for (let n = 1; n <= mesa.motores; n++) c[Store.motor(mesa.id, n).estado]++;
+  const hayRango = () => !!filtro.desde;
+  const fechaEstado = () => (hayRango() ? filtro.hasta : '');
+
+  /** Fechas (aaaa-mm-dd) con cambios de cada incidencia (altas, cierres, ediciones). */
+  function cambiosPorIncidencia() {
+    const mapa = new Map();
+    for (const a of Store.actividad()) {
+      if (a.ambito !== 'incidencia' || !a.ref) continue;
+      if (!mapa.has(a.ref)) mapa.set(a.ref, new Set());
+      mapa.get(a.ref).add(Util.isoDeTs(a.ts));
+    }
+    return mapa;
+  }
+
+  function diasConCambios() {
+    const s = new Set();
+    for (const x of Store.incidencias()) {
+      if (x.fechaInicio) s.add(x.fechaInicio);
+      if (x.fechaFin) s.add(x.fechaFin);
+    }
+    for (const a of Store.actividad()) if (a.ambito === 'incidencia') s.add(Util.isoDeTs(a.ts));
+    return s;
+  }
+
+  /** Clases de una incidencia respecto al rango de fechas (vacío = fuera del rango). */
+  function clasesEnRango(x, cambios) {
+    const d = filtro.desde, h = filtro.hasta;
+    const c = [];
+    if (x.fechaInicio >= d && x.fechaInicio <= h) c.push('nueva');
+    if (x.fechaFin && x.fechaFin >= d && x.fechaFin <= h) c.push('resuelta');
+    if (!c.length) {
+      const fechas = cambios.get(x.id);
+      if (fechas && [...fechas].some((f) => f >= d && f <= h)) c.push('modificada');
+    }
+    if (!c.length && x.fechaInicio < d && (!x.fechaFin || x.fechaFin >= d)) c.push('anterior');
     return c;
   }
 
-  function tipMotor(mesa, n) {
-    const m = Store.motor(mesa.id, n);
-    const st = Store.statsMotor(mesa.id, n);
-    const lineas = [`${mesa.nombre} · Motor ${n}`, etiqueta(m.estado)];
-    if (m.estado !== 'servicio' && m.descripcion) lineas.push(m.descripcion);
-    lineas.push(`Averías: ${st.averias} · Incidencias: ${st.incidencias}`);
-    if (st.paradaMin) lineas.push(`Parada acumulada: ${Util.fmtMin(st.paradaMin)}`);
-    if (st.ultima) lineas.push(`Última avería: ${Util.fmt(st.ultima)}`);
-    return lineas.join('\n');
-  }
-
-  function badge(estado, texto) {
-    return UI.el('span', { class: 'badge st-' + estado, text: texto || etiqueta(estado) });
-  }
-
   function leyenda() {
-    const { el } = UI;
-    return el('div', { class: 'leyenda', 'aria-label': 'Leyenda de colores' },
-      ['servicio', 'incidencia', 'fuera'].map((e) =>
-        el('span', { class: 'leyenda-item' }, el('span', { class: 'sq st-' + e }), etiqueta(e))));
+    const items = [];
+    for (const c of Store.categorias()) {
+      items.push(el('span', { class: 'leyenda-item' }, UI.colorear(el('span', { class: 'sq' }), c.color), c.nombre));
+      for (const s of c.sub) {
+        if (s.color) items.push(el('span', { class: 'leyenda-item sub' }, UI.colorear(el('span', { class: 'sq' }), s.color), s.nombre));
+      }
+    }
+    return el('div', { class: 'leyenda', 'aria-label': 'Leyenda de colores' }, items);
+  }
+
+  function chipIncidencia(x) {
+    return UI.insignia(Store.nombreIncidencia(x), Store.colorIncidencia(x));
+  }
+
+  /** Contenido del tooltip de un motor: incidencias activas y resueltas recientes. */
+  function tipMotor(mesa, n, iso) {
+    const e = Store.estadoMotor(mesa.id, n, iso);
+    const resueltas = e.todas.filter((x) => x.fechaFin && (!iso || x.fechaFin <= iso))
+      .sort((a, b) => b.fechaFin.localeCompare(a.fechaFin));
+    const linea = (x, activa) => el('li', {},
+      UI.colorear(el('span', { class: 'tip-punto' }), Store.colorIncidencia(x)),
+      el('span', {},
+        el('strong', { text: Store.nombreIncidencia(x) }),
+        x.descripcion ? ' — ' + x.descripcion : '',
+        el('span', { class: 'tip-fecha', text: activa
+          ? ` (desde ${Util.fmt(x.fechaInicio)}, ${Util.plural(Util.dias(x.fechaInicio, iso), 'día', 'días')})`
+          : ` (${Util.fmt(x.fechaInicio)} → ${Util.fmt(x.fechaFin)})` })));
+    return el('div', { class: 'tip-motor' },
+      el('div', { class: 'tip-titulo', text: `${mesa.nombre} · Motor ${n}` }),
+      iso ? el('div', { class: 'tip-sub', text: 'Estado al ' + Util.fmt(iso) }) : null,
+      e.activas.length
+        ? [el('div', { class: 'tip-seccion activas', text: `ACTIVAS (${e.activas.length})` }),
+          el('ul', {}, e.activas.map((x) => linea(x, true)))]
+        : el('div', { class: 'tip-seccion ok', text: 'Sin incidencias activas · ' + Store.categoriaBase().nombre }),
+      resueltas.length
+        ? [el('div', { class: 'tip-seccion', text: `RESUELTAS (${resueltas.length > 3 ? 'últimas 3 de ' + resueltas.length : resueltas.length})` }),
+          el('ul', { class: 'tip-resueltas' }, resueltas.slice(0, 3).map((x) => linea(x, false)))]
+        : null);
+  }
+
+  function cuadroMotor(mesa, n, iso, cambiado, grande) {
+    const e = Store.estadoMotor(mesa.id, n, iso);
+    const b = el('button', {
+      type: 'button',
+      class: (grande ? 'motor' : 'sq-motor') + (cambiado ? ' cambiado' : ''),
+      'aria-label': `Motor ${n}: ${e.nombre}` + (e.activas.length > 1 ? `, ${e.activas.length} incidencias activas` : ''),
+      tip: () => tipMotor(mesa, n, iso),
+      onclick: (ev) => { ev.stopPropagation(); abrirFicha(mesa.id, n); },
+    },
+    el('span', { class: 'motor-num', text: String(n) }),
+    e.activas.length > 1 ? el('span', { class: 'motor-fallos', text: String(e.activas.length) }) : null);
+    return UI.colorear(b, e.color);
   }
 
   /* ------------------------------------------------------ vista general */
 
   function renderGeneral(cont) {
-    const { el } = UI;
+    const iso = fechaEstado();
+    const cambios = hayRango() ? cambiosPorIncidencia() : null;
+    // Motores con cambios dentro del rango (para marcarlos).
+    const cambiados = new Set();
+    if (hayRango()) {
+      for (const x of Store.incidencias()) {
+        const c = clasesEnRango(x, cambios);
+        if (c.length && c[0] !== 'anterior') cambiados.add(x.mesaId + '#' + x.motor);
+      }
+    }
+
+    const btnFechas = el('button', {
+      type: 'button',
+      class: 'btn ' + (hayRango() ? '' : 'ghost'),
+      'aria-expanded': verCalendario ? 'true' : 'false',
+      text: '📅 ' + Calendario.texto(filtro.desde, filtro.hasta),
+      onclick: () => { verCalendario = !verCalendario; App.refrescar(); },
+    });
+
     UI.llenar(cont,
-      el('div', { class: 'vista-cab' }, el('h1', { text: 'Estado de los motores' }), leyenda()),
-      el('div', { class: 'mesa-cards' }, Store.mesas().map(tarjetaMesa)),
-      seccionNoServicio(),
+      el('div', { class: 'vista-cab' },
+        el('h1', { text: 'Estado de los motores' }),
+        el('div', { class: 'acciones sin-margen' }, btnFechas)),
+      verCalendario ? el('section', { class: 'panel' },
+        el('h2', { text: 'Filtrar por fechas' }),
+        Calendario.crear({
+          desde: filtro.desde, hasta: filtro.hasta, marcas: diasConCambios(),
+          alCambiar: (d, h) => { filtro.desde = d; filtro.hasta = h; filtro.clase = ''; seleccion.clear(); App.refrescar(); },
+        })) : null,
+      hayRango() ? el('div', { class: 'banner info' },
+        el('span', { text: `Estado de los motores al final del ${Util.fmt(filtro.hasta)}. ` +
+          `Los motores con cambios ${filtro.desde === filtro.hasta ? 'ese día' : 'en esas fechas'} llevan un punto blanco.` }),
+        el('button', { type: 'button', class: 'btn pequeno ghost', text: 'Ver el estado actual', onclick: () => { filtro.desde = filtro.hasta = ''; filtro.clase = ''; seleccion.clear(); App.refrescar(); } })) : null,
+      leyenda(),
+      el('div', { class: 'mesa-cards' }, Store.mesas().map((m) => tarjetaMesa(m, iso, cambiados))),
+      seccionIncidencias(cambios),
     );
   }
 
-  function tarjetaMesa(mesa) {
-    const { el } = UI;
-    const c = contar(mesa);
+  function tarjetaMesa(mesa, iso, cambiados) {
+    const cuenta = new Map();
     const tira = el('div', { class: 'tira' });
     for (let n = 1; n <= mesa.motores; n++) {
-      tira.append(el('span', {
-        class: 'sq st-' + Store.motor(mesa.id, n).estado,
-        dataset: { tip: tipMotor(mesa, n) },
-      }));
+      const e = Store.estadoMotor(mesa.id, n, iso);
+      cuenta.set(e.categoriaId, (cuenta.get(e.categoriaId) || 0) + 1);
+      tira.append(cuadroMotor(mesa, n, iso, cambiados.has(mesa.id + '#' + n), false));
     }
-    return el('button', {
-      type: 'button',
-      class: 'mesa-card',
-      'aria-label': `${mesa.nombre}: ${mesa.motores} motores, ${c.fuera} fuera de servicio, ${c.incidencia} con incidencia`,
-      onclick: () => { location.hash = '#/mesa/' + encodeURIComponent(mesa.id); },
-    },
-    el('div', { class: 'mesa-card-cab' },
-      el('h2', { text: mesa.nombre }),
-      el('span', { class: 'muted', text: `${mesa.motores} motores` })),
-    el('div', { class: 'cuentas' },
-      el('span', { class: 'cuenta st-fuera' + (c.fuera ? '' : ' cero') },
-        el('strong', { text: String(c.fuera) }), ' fuera de servicio'),
-      el('span', { class: 'cuenta st-incidencia' + (c.incidencia ? '' : ' cero') },
-        el('strong', { text: String(c.incidencia) }), ' con incidencia')),
-    tira);
+    const resumen = Store.categorias().slice(1).filter((c) => cuenta.get(c.id))
+      .map((c) => el('span', { class: 'cuenta' }, UI.colorear(el('strong', { class: 'cuenta-num', text: String(cuenta.get(c.id)) }), c.color), ' ' + c.nombre.toLowerCase()));
+    const ir = () => { location.hash = '#/mesa/' + encodeURIComponent(mesa.id); };
+    return el('div', { class: 'mesa-card' },
+      el('button', { type: 'button', class: 'mesa-card-cab', onclick: ir, title: 'Abrir la mesa' },
+        el('h2', { text: mesa.nombre }),
+        el('span', { class: 'muted', text: `${mesa.motores} motores ›` })),
+      el('div', { class: 'cuentas' }, resumen.length ? resumen : el('span', { class: 'muted', text: 'Todos ' + Store.categoriaBase().nombre.toLowerCase() })),
+      tira);
   }
 
-  function seccionNoServicio() {
-    const { el } = UI;
+  function seccionIncidencias(cambios) {
     if (filtro.mesa && !Store.mesa(filtro.mesa)) filtro.mesa = '';
+    if (filtro.cat && !Store.categoria(filtro.cat)) { filtro.cat = ''; filtro.sub = ''; }
+    const cat = Store.categoria(filtro.cat);
+    if (filtro.sub && !(cat && cat.sub.some((s) => s.id === filtro.sub))) filtro.sub = '';
+
     const destino = el('div', { class: 'tabla-wrap' });
+    const barraSel = el('div', { class: 'acciones sin-margen' });
 
-    const selMesa = el('select', {
-      'aria-label': 'Filtrar por mesa',
-      onchange: (e) => { filtro.mesa = e.target.value; pintar(); },
+    const sel = (clave, aria, primera, opciones, alCambiar) => el('select', {
+      'aria-label': aria,
+      onchange: (e) => { filtro[clave] = e.target.value; if (alCambiar) alCambiar(); else pintar(); },
     },
-    el('option', { value: '', text: 'Todas las mesas' }),
-    Store.mesas().map((m) => el('option', { value: m.id, text: m.nombre, selected: filtro.mesa === m.id })));
+    el('option', { value: '', text: primera }),
+    opciones.map((o) => el('option', { value: o.valor, text: o.texto, selected: filtro[clave] === o.valor })));
 
-    const selEstado = el('select', {
-      'aria-label': 'Filtrar por estado',
-      onchange: (e) => { filtro.estado = e.target.value; pintar(); },
-    },
-    el('option', { value: '', text: 'Todos los estados' }),
-    el('option', { value: 'fuera', text: etiqueta('fuera'), selected: filtro.estado === 'fuera' }),
-    el('option', { value: 'incidencia', text: etiqueta('incidencia'), selected: filtro.estado === 'incidencia' }));
+    const filtros = el('div', { class: 'filtros' },
+      sel('mesa', 'Filtrar por mesa', 'Todas las mesas', Store.mesas().map((m) => ({ valor: m.id, texto: m.nombre }))),
+      sel('cat', 'Filtrar por estado', 'Todos los estados',
+        Store.categorias().slice(1).map((c) => ({ valor: c.id, texto: c.nombre })), () => { filtro.sub = ''; App.refrescar(); }),
+      cat && cat.sub.length ? sel('sub', 'Filtrar por subcategoría', 'Todas las subcategorías', cat.sub.map((s) => ({ valor: s.id, texto: s.nombre }))) : null,
+      hayRango() ? sel('clase', 'Filtrar por tipo de cambio', 'Todos los cambios',
+        Object.entries(CLASES).map(([k, v]) => ({ valor: k, texto: v.texto }))) : null);
+
+    let filas = [];
+    function calcular() {
+      filas = [];
+      for (const x of Store.incidencias()) {
+        if (!Store.mesa(x.mesaId)) continue;
+        let clases = [];
+        if (hayRango()) {
+          clases = clasesEnRango(x, cambios);
+          if (!clases.length) continue;
+          if (filtro.clase && !clases.includes(filtro.clase)) continue;
+        } else if (!Store.activa(x)) continue;
+        if (filtro.mesa && x.mesaId !== filtro.mesa) continue;
+        if (filtro.cat && x.categoriaId !== filtro.cat) continue;
+        if (filtro.sub && x.subId !== filtro.sub) continue;
+        filas.push({ x, clases });
+      }
+      filas.sort((a, b) => (a.clases.length ? CLASES[a.clases[0]].orden : 0) - (b.clases.length ? CLASES[b.clases[0]].orden : 0) ||
+        Store.ordenGravedad(a.x, b.x));
+      for (const id of [...seleccion]) if (!filas.some((f) => f.x.id === id)) seleccion.delete(id);
+    }
 
     function pintar() {
-      const filas = [];
-      for (const mesa of Store.mesas()) {
-        if (filtro.mesa && mesa.id !== filtro.mesa) continue;
-        for (let n = 1; n <= mesa.motores; n++) {
-          const m = Store.motor(mesa.id, n);
-          if (m.estado === 'servicio') continue;
-          if (filtro.estado && m.estado !== filtro.estado) continue;
-          filas.push({ mesa, n, m });
-        }
-      }
-      // Primero fuera de servicio, luego por antigüedad.
-      filas.sort((a, b) =>
-        (a.m.estado === 'fuera' ? 0 : 1) - (b.m.estado === 'fuera' ? 0 : 1) ||
-        (a.m.fechaInicio || '9').localeCompare(b.m.fechaInicio || '9'));
-
+      calcular();
+      const ids = filas.map((f) => f.x.id);
+      const n = seleccion.size;
+      UI.llenar(barraSel,
+        el('button', {
+          type: 'button', class: 'btn secundario', disabled: !filas.length,
+          text: n ? `✉ Enviar seleccionadas (${n})` : `✉ Enviar por correo (${filas.length})`,
+          onclick: () => enviar(n ? filas.filter((f) => seleccion.has(f.x.id)) : filas),
+        }));
       if (!filas.length) {
         UI.llenar(destino, el('p', {
           class: 'vacio',
-          text: filtro.mesa || filtro.estado ? 'Ningún motor coincide con el filtro.' : 'Todos los motores están en servicio.',
+          text: hayRango() ? 'No hay incidencias con cambios en esas fechas que coincidan con el filtro.'
+            : filtro.mesa || filtro.cat ? 'Ninguna incidencia activa coincide con el filtro.'
+              : 'No hay incidencias activas: todos los motores están ' + Store.categoriaBase().nombre.toLowerCase() + '.',
         }));
         return;
       }
       UI.llenar(destino, el('table', { class: 'tabla' },
         el('thead', {}, el('tr', {},
-          ['Mesa', 'Motor', 'Estado', 'Problema', 'Desde', 'Días'].map((t) => el('th', { text: t })))),
-        el('tbody', {}, filas.map(({ mesa, n, m }) => {
-          const dias = Util.dias(m.fechaInicio);
+          el('th', { class: 'col-check' }, UI.casillaTodos(ids, seleccion, pintar)),
+          ['Mesa', 'Motor', 'Estado', 'Descripción', 'Desde', hayRango() ? 'Cambio' : 'Días', 'Por'].map((t) => el('th', { text: t })))),
+        el('tbody', {}, filas.map(({ x, clases }) => {
+          const mesa = Store.mesa(x.mesaId);
           return el('tr', {
-            class: 'clic',
+            class: 'clic' + (seleccion.has(x.id) ? ' seleccionada' : ''),
             tabindex: '0',
-            dataset: { tip: tipMotor(mesa, n) },
-            onclick: () => abrirFicha(mesa.id, n),
-            onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirFicha(mesa.id, n); } },
+            tip: () => tipMotor(mesa, x.motor, fechaEstado()),
+            onclick: () => abrirFicha(x.mesaId, x.motor),
+            onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); abrirFicha(x.mesaId, x.motor); } },
           },
+          el('td', { class: 'col-check' }, UI.casilla(x.id, seleccion, pintar)),
           el('td', { text: mesa.nombre }),
-          el('td', { class: 'num', text: String(n) }),
-          el('td', {}, badge(m.estado)),
-          el('td', { class: 'texto', text: m.descripcion || '—' }),
-          el('td', { text: Util.fmt(m.fechaInicio) }),
-          el('td', { class: 'num', text: dias == null ? '—' : String(dias) }));
+          el('td', { class: 'num', text: String(x.motor) }),
+          el('td', {}, chipIncidencia(x)),
+          el('td', { class: 'texto', text: x.descripcion || '—' }),
+          el('td', { text: Util.fmt(x.fechaInicio) }),
+          hayRango()
+            ? el('td', {}, clases.map((c) => el('span', { class: 'chip-clase ' + c, text: CLASES[c].texto + (c === 'resuelta' ? ' ' + Util.fmt(x.fechaFin) : '') })))
+            : el('td', { class: 'num', text: String(Util.dias(x.fechaInicio)) }),
+          el('td', { class: 'muted', text: x.modificadoPor || x.creadoPor || '—' }));
         }))));
     }
-    pintar();
 
+    function enviar(lista) {
+      const rango = hayRango();
+      Correo.abrir({
+        asunto: rango ? `Motores: cambios ${Calendario.texto(filtro.desde, filtro.hasta).replace(/^Del/, 'del').replace(/^Hoy/, 'de hoy')}` : `Motores: incidencias activas a ${Util.fmt(Util.hoyISO())}`,
+        bloques: [bloqueIncidencias(rango ? 'Incidencias' : 'Incidencias activas', lista.map((f) => ({ x: f.x, clases: f.clases })))],
+      });
+    }
+
+    pintar();
     return el('section', { class: 'panel' },
       el('div', { class: 'panel-cab' },
-        el('h2', { text: 'Motores que no están en servicio' }),
-        el('div', { class: 'filtros' }, selMesa, selEstado)),
+        el('h2', { text: hayRango() ? `Incidencias con cambios · ${Calendario.texto(filtro.desde, filtro.hasta)}` : 'Incidencias activas' }),
+        barraSel),
+      filtros,
       destino);
+  }
+
+  /** Bloque de correo con una lista de incidencias. */
+  function bloqueIncidencias(titulo, lista) {
+    const conClase = lista.some((f) => f.clases && f.clases.length);
+    return {
+      titulo,
+      columnas: ['Mesa', 'Motor', 'Estado', 'Descripción', 'Desde'].concat(conClase ? ['Cambio'] : ['Días']).concat(['Notas']),
+      filas: lista.map(({ x, clases }) => {
+        const mesa = Store.mesa(x.mesaId);
+        return [
+          mesa ? mesa.nombre : x.mesaId,
+          String(x.motor),
+          { texto: Store.nombreIncidencia(x), color: Store.colorIncidencia(x) },
+          x.descripcion,
+          Util.fmt(x.fechaInicio),
+          conClase
+            ? (clases || []).map((c) => CLASES[c].texto + (c === 'resuelta' ? ' ' + Util.fmt(x.fechaFin) : '')).join(', ')
+            : (x.fechaFin ? 'Resuelta ' + Util.fmt(x.fechaFin) : String(Util.dias(x.fechaInicio))),
+          [x.notas, x.notasReparacion ? 'Reparación: ' + x.notasReparacion : ''].filter(Boolean).join('\n'),
+        ];
+      }),
+    };
   }
 
   /* ---------------------------------------------------------- vista mesa */
 
   function renderMesa(cont, mesaId) {
-    const { el } = UI;
     const mesa = Store.mesa(mesaId);
     const volver = el('a', { href: '#/motores', class: 'volver', text: '← Todas las mesas' });
     if (!mesa) {
       UI.llenar(cont, volver, el('p', { class: 'vacio', text: 'Esa mesa no existe. Puede que se haya cambiado en Ajustes.' }));
       return;
     }
-    const c = contar(mesa);
+    const iso = fechaEstado();
+    const cuenta = new Map();
     const rejilla = el('div', { class: 'motor-grid' });
+    const activas = [];
     for (let n = 1; n <= mesa.motores; n++) {
-      const m = Store.motor(mesa.id, n);
-      const st = Store.statsMotor(mesa.id, n);
-      const fallos = st.averias + st.incidencias;
-      rejilla.append(el('button', {
-        type: 'button',
-        class: 'motor st-' + m.estado,
-        dataset: { tip: tipMotor(mesa, n) },
-        'aria-label': `Motor ${n}: ${etiqueta(m.estado)}`,
-        onclick: () => abrirFicha(mesa.id, n),
-      },
-      el('span', { class: 'motor-num', text: String(n) }),
-      fallos ? el('span', { class: 'motor-fallos', text: String(fallos), title: '' }) : null));
+      const e = Store.estadoMotor(mesa.id, n, iso);
+      cuenta.set(e.categoriaId, (cuenta.get(e.categoriaId) || 0) + 1);
+      e.activas.forEach((x) => activas.push({ x, clases: [] }));
+      rejilla.append(cuadroMotor(mesa, n, iso, false, true));
     }
     UI.llenar(cont,
       volver,
       el('div', { class: 'vista-cab' },
         el('h1', { text: mesa.nombre }),
-        leyenda()),
+        el('button', {
+          type: 'button', class: 'btn secundario', text: '✉ Enviar estado de la mesa', disabled: !activas.length,
+          title: activas.length ? null : 'No hay incidencias activas en esta mesa',
+          onclick: () => Correo.abrir({
+            asunto: `${mesa.nombre}: estado de los motores a ${Util.fmt(iso || Util.hoyISO())}`,
+            bloques: [bloqueIncidencias(`${mesa.nombre} · incidencias activas`, activas)],
+          }),
+        })),
+      iso ? el('div', { class: 'banner info', text: `Estado al final del ${Util.fmt(iso)} (filtro de fechas activo en la vista general).` }) : null,
       el('p', { class: 'resumen' },
-        `${mesa.motores} motores · `,
-        el('span', { class: 'txt-servicio', text: `${c.servicio} en servicio` }), ' · ',
-        el('span', { class: 'txt-incidencia', text: `${c.incidencia} con incidencia` }), ' · ',
-        el('span', { class: 'txt-fuera', text: `${c.fuera} fuera de servicio` })),
-      el('p', { class: 'muted pista', text: 'Pulsa un motor para ver su ficha. El número pequeño indica cuántas averías e incidencias acumula.' }),
+        `${mesa.motores} motores`,
+        Store.categorias().filter((c) => cuenta.get(c.id)).map((c) => [' · ',
+          el('span', { class: 'txt-estado' }, UI.colorear(el('span', { class: 'sq' }), c.color), ` ${cuenta.get(c.id)} ${c.nombre.toLowerCase()}`)])),
+      leyenda(),
+      el('p', { class: 'muted pista', text: 'Pasa el ratón por un motor para ver sus incidencias activas y resueltas; púlsalo para abrir su ficha. ' +
+        'El número pequeño indica cuántas incidencias activas tiene a la vez.' }),
       rejilla,
     );
   }
@@ -194,178 +350,188 @@ window.Motores = (function () {
   /* --------------------------------------------------------------- ficha */
 
   function abrirFicha(mesaId, n) {
-    ficha = { mesaId, n };
+    if (ficha) { ficha.dlg.close(); }
+    const titulo = el('span');
+    const cuerpo = el('div');
+    const dlg = UI.dialogo({
+      titulo: Store.nombreMotor(mesaId, n),
+      ancho: 'ancho',
+      cuerpo,
+      alCerrar: () => { if (ficha && ficha.dlg === dlg) ficha = null; },
+    });
+    ficha = { mesaId, n, cuerpo, titulo, dlg };
     pintarFicha();
-    const dlg = document.getElementById('dlgFicha');
-    if (!dlg.open) dlg.showModal();
   }
-
-  function cerrarFicha() { ficha = null; }
 
   function pintarFicha() {
     if (!ficha) return;
-    const { el } = UI;
-    const { mesaId, n } = ficha;
+    const { mesaId, n, cuerpo } = ficha;
     const mesa = Store.mesa(mesaId);
-    const cuerpo = document.getElementById('fichaCuerpo');
-    document.getElementById('fichaTitulo').textContent = `${mesa ? mesa.nombre : mesaId} · Motor ${n}`;
-    if (!mesa) {
-      UI.llenar(cuerpo, el('p', { class: 'vacio', text: 'Esta mesa ya no existe.' }));
-      return;
-    }
-    const m = Store.motor(mesaId, n);
-    const st = Store.statsMotor(mesaId, n);
+    if (!mesa) { UI.llenar(cuerpo, el('p', { class: 'vacio', text: 'Esta mesa ya no existe.' })); return; }
+    const e = Store.estadoMotor(mesaId, n);
+    const resueltas = e.todas.filter((x) => x.fechaFin).sort((a, b) => b.fechaFin.localeCompare(a.fechaFin) || b.cerrado - a.cerrado);
 
-    const acciones = el('div', { class: 'acciones' });
-    if (m.estado === 'servicio') {
-      acciones.append(el('button', { type: 'button', class: 'btn', text: 'Añadir incidencia', onclick: () => abrirFormIncidencia(false) }));
-    } else {
-      acciones.append(
-        el('button', { type: 'button', class: 'btn', text: 'Editar', onclick: () => abrirFormIncidencia(true) }),
-        el('button', { type: 'button', class: 'btn ok', text: 'Marcar reparado', onclick: abrirFormReparar }),
-        UI.botonBorrar('Borrar', () => {
-          Store.borrarIncidencia(mesaId, n);
+    const tarjetaActiva = (x) => el('li', { class: 'inc-activa', style: { borderLeftColor: Store.colorIncidencia(x) } },
+      el('div', { class: 'hist-cab' },
+        chipIncidencia(x),
+        el('span', { text: `Desde ${Util.fmt(x.fechaInicio)} (${Util.plural(Util.dias(x.fechaInicio), 'día', 'días')})` })),
+      x.descripcion ? el('p', { class: 'texto', text: x.descripcion }) : null,
+      x.notas ? el('p', { class: 'texto muted', text: 'Notas: ' + x.notas }) : null,
+      UI.firma(x),
+      el('div', { class: 'acciones' },
+        el('button', { type: 'button', class: 'btn pequeno', text: 'Editar', onclick: () => Auth.con(() => formIncidencia(x.mesaId, x.motor, x)) }),
+        el('button', { type: 'button', class: 'btn pequeno ok', text: 'Marcar resuelta', onclick: () => Auth.con(() => formResolver(x)) }),
+        botonProtegido('Borrar', 'Borra la incidencia por completo (no pasa a resueltas)', () => {
+          Store.borrarIncidencia(x.id);
           UI.toast('Incidencia borrada');
-        }, { title: 'Borra la incidencia actual sin pasarla al historial' }),
-      );
-    }
-    acciones.append(el('button', {
-      type: 'button',
-      class: 'btn secundario',
-      text: 'Registrar avería',
-      onclick: () => Averias.abrirFormulario(null, { mesaId, motor: String(n) }),
-    }));
+        })));
 
-    const actual = m.estado === 'servicio'
-      ? el('p', { class: 'muted', text: 'Sin incidencias abiertas.' })
-      : el('dl', { class: 'datos' },
-        el('dt', { text: 'Descripción del problema' }), el('dd', { class: 'texto', text: m.descripcion || '—' }),
-        el('dt', { text: 'Fecha de inicio' }),
-        el('dd', { text: Util.fmt(m.fechaInicio) + (Util.dias(m.fechaInicio) != null ? ` (hace ${Util.dias(m.fechaInicio)} días)` : '') }),
-        el('dt', { text: 'Notas' }), el('dd', { class: 'texto', text: m.notas || '—' }));
-
-    // Historial de incidencias, más recientes primero (se mantiene el índice real para borrar).
-    const hist = m.historial.map((h, i) => ({ h, i }))
-      .sort((a, b) => (b.h.fechaFin || '').localeCompare(a.h.fechaFin || ''));
-    const listaHist = hist.length
-      ? el('ul', { class: 'lista-hist' }, hist.map(({ h, i }) => {
-        const dur = Util.dias(h.fechaInicio, h.fechaFin);
-        return el('li', {},
-          el('div', { class: 'hist-cab' },
-            badge(h.estado),
-            el('span', { text: `${Util.fmt(h.fechaInicio)} → ${Util.fmt(h.fechaFin)}` }),
-            dur != null ? el('span', { class: 'muted', text: `${dur} días` }) : null,
-            UI.botonBorrar('Borrar', () => { Store.borrarHistorial(mesaId, n, i); UI.toast('Entrada del historial borrada'); }, { pequeno: true })),
-          h.descripcion ? el('p', { class: 'texto', text: h.descripcion }) : null,
-          h.notas ? el('p', { class: 'texto muted', text: 'Notas: ' + h.notas }) : null,
-          h.notasReparacion ? el('p', { class: 'texto muted', text: 'Reparación: ' + h.notasReparacion }) : null);
-      }))
-      : el('p', { class: 'muted', text: 'Sin incidencias anteriores.' });
-
-    const avs = Store.averiasDeMotor(mesaId, n).slice()
-      .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado - a.creado);
-    const listaAv = avs.length
-      ? el('ul', { class: 'lista-hist' }, avs.map((a) => el('li', {},
-        el('div', { class: 'hist-cab' },
-          el('strong', { text: Util.fmt(a.fecha) }),
-          el('span', { class: 'chip-tipo', text: a.tipo }),
-          a.paradaMin != null ? el('span', { class: 'muted', text: 'Parada: ' + Util.fmtMin(a.paradaMin) }) : null,
-          el('button', { type: 'button', class: 'btn pequeno ghost', text: 'Editar', onclick: () => Averias.abrirFormulario(a.id) })),
-        a.sintoma ? el('p', { class: 'texto', text: 'Síntoma: ' + a.sintoma }) : null,
-        a.causa ? el('p', { class: 'texto muted', text: 'Causa: ' + a.causa }) : null,
-        a.solucion ? el('p', { class: 'texto muted', text: 'Solución: ' + a.solucion }) : null)))
-      : el('p', { class: 'muted', text: 'Sin averías registradas para este motor.' });
+    const tarjetaResuelta = (x) => el('li', {},
+      el('div', { class: 'hist-cab' },
+        chipIncidencia(x),
+        el('span', { text: `${Util.fmt(x.fechaInicio)} → ${Util.fmt(x.fechaFin)}` }),
+        el('span', { class: 'muted', text: Util.plural(Util.dias(x.fechaInicio, x.fechaFin), 'día', 'días') })),
+      x.descripcion ? el('p', { class: 'texto', text: x.descripcion }) : null,
+      x.notas ? el('p', { class: 'texto muted', text: 'Notas: ' + x.notas }) : null,
+      x.notasReparacion ? el('p', { class: 'texto muted', text: 'Reparación: ' + x.notasReparacion }) : null,
+      UI.firma(x, x.cerrado ? `resuelta${x.cerradoPor ? ' por ' + x.cerradoPor : ''} el ${Util.fmtTsHora(x.cerrado)}` : null),
+      el('div', { class: 'acciones' },
+        el('button', { type: 'button', class: 'btn pequeno ghost', text: 'Reabrir', onclick: () => Auth.con(() => { Store.reabrirIncidencia(x.id); UI.toast('Incidencia reabierta'); }) }),
+        botonProtegido('Borrar', null, () => { Store.borrarIncidencia(x.id); UI.toast('Incidencia borrada'); })));
 
     UI.llenar(cuerpo,
       el('div', { class: 'ficha-estado' },
-        badge(m.estado),
-        el('span', {
-          class: 'muted',
-          text: `Averías: ${st.averias} · Incidencias: ${st.incidencias} · Parada acumulada: ${Util.fmtMin(st.paradaMin)}`,
-        })),
+        UI.insignia(e.nombre, e.color),
+        el('span', { class: 'muted', text: `${Util.plural(e.activas.length, 'incidencia activa', 'incidencias activas')} · ${Util.plural(resueltas.length, 'resuelta', 'resueltas')}` })),
       n > mesa.motores ? el('p', { class: 'aviso', text: 'Este motor queda fuera del número de motores configurado para la mesa.' }) : null,
-      actual,
-      acciones,
-      el('h3', { text: 'Historial de incidencias' }),
-      listaHist,
-      el('h3', { text: 'Averías registradas' }),
-      listaAv,
+      el('div', { class: 'acciones' },
+        el('button', { type: 'button', class: 'btn', text: '+ Añadir incidencia', onclick: () => Auth.con(() => formIncidencia(mesaId, n, null)) }),
+        e.todas.length ? el('button', {
+          type: 'button', class: 'btn secundario', text: '✉ Enviar ficha',
+          onclick: () => Correo.abrir({
+            asunto: `${Store.nombreMotor(mesaId, n)}: ${e.nombre}`,
+            bloques: [
+              e.activas.length ? bloqueIncidencias('Incidencias activas', e.activas.map((x) => ({ x }))) : null,
+              resueltas.length ? bloqueIncidencias('Incidencias resueltas', resueltas.map((x) => ({ x }))) : null,
+            ].filter(Boolean),
+          }),
+        }) : null),
+      el('h3', { text: 'Incidencias activas' }),
+      e.activas.length ? el('ul', { class: 'lista-hist' }, e.activas.map(tarjetaActiva)) : el('p', { class: 'muted', text: 'Sin incidencias activas.' }),
+      el('h3', { text: 'Incidencias resueltas' }),
+      resueltas.length ? el('ul', { class: 'lista-hist' }, resueltas.map(tarjetaResuelta)) : el('p', { class: 'muted', text: 'Sin incidencias anteriores.' }),
     );
+  }
+
+  /** Botón de borrar en dos pasos que además exige identificarse. */
+  function botonProtegido(texto, title, accion) {
+    return UI.botonBorrar(texto, () => Auth.con(accion), { pequeno: true, title });
   }
 
   /* ------------------------------------------- formularios de incidencia */
 
-  function abrirFormIncidencia(editar) {
-    const { mesaId, n } = ficha;
-    const m = Store.motor(mesaId, n);
-    const $ = (id) => document.getElementById(id);
-    $('incTitulo').textContent = editar ? 'Editar incidencia' : 'Añadir incidencia';
-    $('incMotor').textContent = `${Store.mesa(mesaId).nombre} · Motor ${n}`;
-    $('incEstado').value = editar ? m.estado : 'incidencia';
-    $('incDescripcion').value = editar ? m.descripcion : '';
-    $('incFecha').value = editar && m.fechaInicio ? m.fechaInicio : Util.hoyISO();
-    $('incNotas').value = editar ? m.notas : '';
-    UI.error('incError', '');
-    $('dlgIncidencia').showModal();
-    $('incDescripcion').focus();
-  }
+  function formIncidencia(mesaId, n, x) {
+    const cats = Store.categorias().slice(1);
+    if (!cats.length) { UI.toast('No hay estados de incidencia: añádelos en Ajustes'); return; }
+    const err = el('p', { class: 'form-error', role: 'alert', hidden: true });
+    const selCat = el('select', { id: 'incCat' }, cats.map((c) => el('option', { value: c.id, text: c.nombre })));
+    if (x && !Store.categoria(x.categoriaId)) selCat.append(el('option', { value: x.categoriaId, text: '(estado eliminado)' }));
+    selCat.value = x ? x.categoriaId : cats[0].id;
+    const selSub = el('select', { id: 'incSub' });
+    const wrapSub = el('label', {}, 'Subcategoría', selSub);
+    const muestra = el('span', { class: 'muestra-color' });
 
-  function guardarFormIncidencia(e) {
-    e.preventDefault();
-    const $ = (id) => document.getElementById(id);
-    const datos = {
-      estado: $('incEstado').value,
-      descripcion: $('incDescripcion').value.trim(),
-      fechaInicio: $('incFecha').value,
-      notas: $('incNotas').value.trim(),
-    };
-    if (!datos.descripcion) return UI.error('incError', 'Escribe una descripción del problema.', 'incDescripcion');
-    if (!Util.esFechaISO(datos.fechaInicio)) return UI.error('incError', 'Indica una fecha de inicio válida.', 'incFecha');
-    if (datos.fechaInicio > Util.hoyISO()) return UI.error('incError', 'La fecha de inicio no puede ser posterior a hoy.', 'incFecha');
-    $('dlgIncidencia').close();
-    Store.guardarIncidencia(ficha.mesaId, ficha.n, datos);
-    UI.toast('Incidencia guardada');
-  }
-
-  function abrirFormReparar() {
-    const { mesaId, n } = ficha;
-    const $ = (id) => document.getElementById(id);
-    const m = Store.motor(mesaId, n);
-    $('repMotor').textContent = `${Store.mesa(mesaId).nombre} · Motor ${n} — ${m.descripcion}`;
-    $('repFecha').value = Util.hoyISO();
-    $('repNotas').value = '';
-    UI.error('repError', '');
-    $('dlgReparar').showModal();
-    $('repFecha').focus();
-  }
-
-  function guardarFormReparar(e) {
-    e.preventDefault();
-    const $ = (id) => document.getElementById(id);
-    const m = Store.motor(ficha.mesaId, ficha.n);
-    const fechaFin = $('repFecha').value;
-    if (!Util.esFechaISO(fechaFin)) return UI.error('repError', 'Indica una fecha de reparación válida.', 'repFecha');
-    if (m.fechaInicio && fechaFin < m.fechaInicio) {
-      return UI.error('repError', `La fecha de reparación no puede ser anterior al inicio (${Util.fmt(m.fechaInicio)}).`, 'repFecha');
+    function rellenarSub(valor) {
+      const c = Store.categoria(selCat.value);
+      const subs = c ? c.sub : [];
+      UI.llenar(selSub, el('option', { value: '', text: '— Sin subcategoría —' }), subs.map((s) => el('option', { value: s.id, text: s.nombre })));
+      selSub.value = subs.some((s) => s.id === valor) ? valor : '';
+      wrapSub.hidden = !subs.length;
+      pintarMuestra();
     }
-    $('dlgReparar').close();
-    Store.reparar(ficha.mesaId, ficha.n, { fechaFin, notasReparacion: $('repNotas').value.trim() });
-    UI.toast('Motor marcado como reparado');
+    function pintarMuestra() {
+      const tmp = { categoriaId: selCat.value, subId: selSub.value };
+      UI.llenar(muestra, UI.insignia(Store.nombreIncidencia(tmp), Store.colorIncidencia(tmp)));
+    }
+    selCat.addEventListener('change', () => rellenarSub(''));
+    selSub.addEventListener('change', pintarMuestra);
+
+    const desc = el('textarea', { id: 'incDesc', rows: '3', value: x ? x.descripcion : '' });
+    const fecha = el('input', { type: 'date', id: 'incFecha', value: x ? x.fechaInicio : Util.hoyISO() });
+    const notas = el('textarea', { id: 'incNotas', rows: '2', value: x ? x.notas : '' });
+    const similares = el('div', { class: 'similares', 'aria-live': 'polite', hidden: true });
+    let t = null;
+    desc.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(() => Averias.pintarSimilares(similares, desc.value, Store.nombreMotor(mesaId, n)), 200);
+    });
+
+    const d = UI.dialogo({
+      titulo: x ? 'Editar incidencia' : 'Añadir incidencia',
+      form: true,
+      cuerpo: [
+        el('p', { class: 'muted', text: Store.nombreMotor(mesaId, n) }),
+        el('div', { class: 'rejilla-form' }, el('label', {}, 'Estado', selCat), wrapSub),
+        el('p', { class: 'muestra' }, 'Se verá así: ', muestra),
+        el('label', {}, 'Descripción del problema', desc),
+        similares,
+        el('label', {}, 'Fecha de inicio', fecha),
+        el('label', {}, 'Notas', notas),
+        err,
+      ],
+      pie: [UI.botonCancelar(), el('button', { type: 'submit', class: 'btn', text: 'Guardar' })],
+      alEnviar: () => {
+        const datos = {
+          id: x ? x.id : null, mesaId, motor: n, categoriaId: selCat.value, subId: selSub.value,
+          descripcion: desc.value.trim(), fechaInicio: fecha.value, notas: notas.value.trim(),
+        };
+        if (!datos.descripcion) return UI.error(err, 'Escribe una descripción del problema.', desc);
+        if (!Util.esFechaISO(datos.fechaInicio)) return UI.error(err, 'Indica una fecha de inicio válida.', fecha);
+        if (datos.fechaInicio > Util.hoyISO()) return UI.error(err, 'La fecha de inicio no puede ser posterior a hoy.', fecha);
+        if (x && x.fechaFin && datos.fechaInicio > x.fechaFin) return UI.error(err, 'La fecha de inicio no puede ser posterior a la de resolución.', fecha);
+        d.close();
+        Store.guardarIncidencia(datos);
+        UI.toast(x ? 'Incidencia actualizada' : 'Incidencia añadida');
+      },
+    });
+    rellenarSub(x ? x.subId : '');
+    desc.focus();
   }
 
-  function iniciar() {
-    document.getElementById('formIncidencia').addEventListener('submit', guardarFormIncidencia);
-    document.getElementById('formReparar').addEventListener('submit', guardarFormReparar);
-    document.getElementById('dlgFicha').addEventListener('close', cerrarFicha);
+  function formResolver(x) {
+    const err = el('p', { class: 'form-error', role: 'alert', hidden: true });
+    const fecha = el('input', { type: 'date', value: Util.hoyISO() });
+    const notas = el('textarea', { rows: '3' });
+    const d = UI.dialogo({
+      titulo: 'Marcar resuelta',
+      form: true,
+      cuerpo: [
+        el('p', { class: 'muted texto', text: `${Store.nombreMotor(x.mesaId, x.motor)} — ${Store.nombreIncidencia(x)}: ${x.descripcion}` }),
+        el('label', {}, 'Fecha de resolución', fecha),
+        el('label', {}, 'Qué se hizo (opcional)', notas),
+        el('p', { class: 'muted', text: 'La incidencia deja de estar activa y pasa a «resueltas». El motor toma el color de la siguiente incidencia activa, si la hay.' }),
+        err,
+      ],
+      pie: [UI.botonCancelar(), el('button', { type: 'submit', class: 'btn ok', text: 'Marcar resuelta' })],
+      alEnviar: () => {
+        if (!Util.esFechaISO(fecha.value)) return UI.error(err, 'Indica una fecha válida.', fecha);
+        if (fecha.value < x.fechaInicio) return UI.error(err, `No puede ser anterior al inicio (${Util.fmt(x.fechaInicio)}).`, fecha);
+        if (fecha.value > Util.hoyISO()) return UI.error(err, 'La fecha no puede ser posterior a hoy.', fecha);
+        d.close();
+        Store.resolverIncidencia(x.id, { fechaFin: fecha.value, notasReparacion: notas.value.trim() });
+        UI.toast('Incidencia resuelta');
+      },
+    });
   }
 
   return {
-    iniciar,
     renderGeneral,
     renderMesa,
     abrirFicha,
     pintarFicha,
     tipMotor,
+    bloqueIncidencias,
     get fichaAbierta() { return !!ficha; },
+    get filtro() { return filtro; },
   };
 })();

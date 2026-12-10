@@ -290,10 +290,6 @@ window.Ajustes = (function () {
     aj.mesaMovida = null;
 
     const filas = aj.mesas.map((m, i) => el('tr', { class: m.id === movida ? 'fila-movida' : '' },
-      el('td', {}, el('select', {
-        id: 'mesa-pos-' + m.id, class: 'in-pos', 'aria-label': `Posición de ${m.nombre || 'la mesa nueva'}`, title: 'Cambia el número para moverla directamente a esa posición',
-        onchange: (e) => mover(i, Number(e.target.value)),
-      }, aj.mesas.map((_, j) => el('option', { value: String(j), text: String(j + 1), selected: j === i })))),
       el('td', {}, el('input', { type: 'text', id: 'mesa-nombre-' + m.id, placeholder: 'Nombre de la mesa', value: m.nombre, 'aria-label': `Nombre de la mesa ${i + 1}`, class: 'in-nombre', oninput: (e) => { m.nombre = e.target.value; cambio(); } })),
       el('td', {}, el('input', {
         type: 'number', min: '1', max: String(C.maxMotoresPorMesa), step: '1', value: String(m.motores),
@@ -348,10 +344,10 @@ window.Ajustes = (function () {
 
     const sinGuardar = JSON.stringify(aj.mesas) !== JSON.stringify(Store.mesas());
     return panel('Mesas',
-      nota('Nombre, número de motores y orden en que aparecen en la pantalla principal. Para cambiar el orden usa «Subir» / «Bajar» o elige directamente la posición; ' +
+      nota('Nombre, número de motores y orden en que aparecen en la pantalla principal. Para cambiar el orden usa «Subir» / «Bajar»; ' +
         'con «+ Mesa debajo» añades una mesa nueva entre dos sin mover las demás. Los cambios no se aplican hasta pulsar «Guardar mesas».'),
       el('div', { class: 'tabla-wrap' }, el('table', { class: 'tabla tabla-mesas' },
-        el('thead', {}, el('tr', {}, el('th', { text: 'Posición' }), el('th', { text: 'Nombre' }), el('th', { text: 'Motores' }), el('th', { text: 'Orden' }))),
+        el('thead', {}, el('tr', {}, el('th', { text: 'Nombre' }), el('th', { text: 'Motores' }), el('th', { text: 'Orden' }))),
         el('tbody', {}, filas))),
       cajaAvisos, cajaError,
       sinGuardar ? el('p', { class: 'aviso pequeno', text: 'Hay cambios sin guardar.' }) : null,

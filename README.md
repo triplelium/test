@@ -111,6 +111,7 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   ocurre al añadir una incidencia a un motor.
 
 **Almacén**
+- El botón **+ Añadir material** está bien visible debajo del título.
 - Lista del material necesario: nombre, cantidad, unidad, referencia, para qué es,
   notas y si es urgente.
 - El cuadro **Recibido** marca una línea como recibida, con la fecha y quién lo hizo.
@@ -119,19 +120,15 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
 - La pestaña muestra cuántas líneas quedan pendientes.
 
 **Acotado**
-- Se crean **acotados por nombre** (Acotado 1, Acotado 2…) y se meten en ellos
-  motores. En cada motor se indica **para qué mesa es** y, si se quiere, el número de
-  motor y su identificación (nº de serie, marca…).
-- Cada motor tiene un estado: **Sin revisar**, **Mal · a reparar**, **Enviado a
-  reparar** o **Bien · para planta**. Se cambia desde la propia fila, y queda la fecha
-  y quién lo cambió.
-- Con las casillas se seleccionan varios motores para:
-  - **🔧 Mandar a reparar**: los marca como enviados y prepara el correo;
-  - marcarlos como bien (para planta) o mal (a reparar);
-  - **moverlos** a otro acotado;
-  - enviarlos por correo o borrarlos.
-- Arriba hay una tarjeta por acotado con cuántos motores tiene en cada estado. La
-  pestaña muestra cuántos motores están mal y aún sin mandar a reparar.
+- Empieza vacío. Se crean uno o varios **acotados por nombre** (por ejemplo «Para
+  reparar» o «Para planta») y en cada uno se añaden motores indicando su **zona**
+  (sugiere las mesas y las zonas ya usadas) y, si se quiere, el número de motor, su
+  identificación (nº de serie, marca…) y notas.
+- Pulsando un acotado se ven solo sus motores; «Todos» los muestra todos.
+- Con las casillas se seleccionan varios motores para **moverlos a otro acotado**,
+  enviarlos por correo (agrupados por acotado) o borrarlos.
+- Los acotados se pueden renombrar o borrar (si tienen motores, avisa de que se
+  borran también).
 
 **Estadísticas**
 - Incidencias por mesa y por estado, los motores con más incidencias, y las averías

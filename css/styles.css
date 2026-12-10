@@ -529,3 +529,13 @@ main .banner { margin-bottom: 12px; }
   .segmento + .segmento { border-left: 0; }
   .segmento { border: 1px solid var(--borde) !important; margin: -1px 0 0 -1px; }
 }
+
+/* Botón principal grande, a la vista bajo el título */
+.barra-principal { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 14px; }
+.btn.grande { font-size: 17px; padding: 12px 22px; border-radius: 10px; box-shadow: 0 2px 6px rgba(29, 78, 216, .25); }
+.vacio-grande { text-align: center; padding: 32px 16px; }
+.vacio-grande p { margin: 0 0 8px; }
+.vacio-grande .btn { margin-top: 10px; }
+@media (max-width: 640px) {
+  .barra-principal .btn.grande { width: 100%; }
+}

@@ -1,40 +1,39 @@
 /*
- * Pestaña Acotado: grupos con nombre (Acotado 1, Acotado 2…) donde se meten
- * motores indicando para qué mesa es cada uno. Los motores se pueden mover
- * entre acotados, borrar, marcar como mal (a reparar), mandar a reparar o
- * marcar como bien (para planta).
+ * Pestaña Acotado: empieza vacía. Se crean uno o varios acotados por nombre
+ * y en cada uno se añaden motores indicando su zona. Los motores se pueden
+ * mover de un acotado a otro, enviar por correo o borrar.
  */
 window.Acotados = (function () {
   'use strict';
 
   const { el } = window.UI;
-  const filtro = { acotado: '', estado: '', mesa: '', q: '' };
+  const filtro = { acotado: '', q: '' };
   const seleccion = new Set();
 
-  const chipEstado = (id) => {
-    const e = Store.estadoAcotado(id);
-    return UI.insignia(e.nombre, e.color);
-  };
+  const nombreMotor = (x) => (x.posicion ? 'Motor ' + x.posicion : 'Motor');
 
-  function nombreMotor(x) {
-    return x.posicion ? 'Motor ' + x.posicion : 'Motor';
-  }
-  function nombreMesa(x) {
-    const m = Store.mesa(x.mesaId);
-    return m ? m.nombre : '(mesa eliminada)';
+  /** Zonas para sugerir: las mesas y las ya usadas. */
+  function zonasConocidas() {
+    const mapa = new Map();
+    Store.mesas().forEach((m) => mapa.set(Util.norm(m.nombre), m.nombre));
+    Store.acotadoMotores().forEach((x) => { if (x.zona && !mapa.has(Util.norm(x.zona))) mapa.set(Util.norm(x.zona), x.zona); });
+    return [...mapa.values()];
   }
 
-  function cuentaEstados(lista) {
-    const c = new Map();
-    for (const x of lista) c.set(x.estado, (c.get(x.estado) || 0) + 1);
-    return c;
+  /** Orden: zona según el orden de las mesas (las demás, alfabéticas), luego nº de motor. */
+  function ordenar(a, b) {
+    const pos = (x) => {
+      const i = Store.mesas().findIndex((m) => Util.norm(m.nombre) === Util.norm(x.zona));
+      return i < 0 ? 1e6 : i;
+    };
+    return pos(a) - pos(b) || a.zona.localeCompare(b.zona, 'es', { numeric: true }) ||
+      (a.posicion || 0) - (b.posicion || 0) || a.creado - b.creado;
   }
 
   /* --------------------------------------------------------------- vista */
 
   function render(cont) {
     if (filtro.acotado && !Store.acotado(filtro.acotado)) filtro.acotado = '';
-    if (filtro.mesa && !Store.mesa(filtro.mesa)) filtro.mesa = '';
     const acotados = Store.acotados().slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
     const actual = Store.acotado(filtro.acotado);
 
@@ -42,19 +41,15 @@ window.Acotados = (function () {
     const barraSel = el('div', { class: 'acciones sin-margen' });
     const contador = el('p', { class: 'muted contador' });
 
-    // Tarjetas de acotados (sirven de filtro).
     const tarjeta = (a) => {
-      const lista = a ? Store.acotadoMotores(a.id) : Store.acotadoMotores();
-      const c = cuentaEstados(lista);
+      const n = (a ? Store.acotadoMotores(a.id) : Store.acotadoMotores()).length;
       const activo = (a ? a.id : '') === filtro.acotado;
       return el('button', {
         type: 'button', class: 'acotado-card' + (activo ? ' activo' : ''), 'aria-pressed': activo ? 'true' : 'false',
         onclick: () => { filtro.acotado = a ? a.id : ''; seleccion.clear(); App.refrescar(); },
       },
       el('span', { class: 'acotado-nombre', text: a ? a.nombre : 'Todos' }),
-      el('span', { class: 'muted pequeno', text: Util.plural(lista.length, 'motor', 'motores') }),
-      el('span', { class: 'acotado-cuentas' }, Store.ESTADOS_ACOTADO.filter((e) => c.get(e.id)).map((e) =>
-        UI.colorear(el('span', { class: 'acotado-num', title: e.nombre, text: String(c.get(e.id)) }), e.color))));
+      el('span', { class: 'muted pequeno', text: Util.plural(n, 'motor', 'motores') }));
     };
 
     let filas = [];
@@ -62,21 +57,11 @@ window.Acotados = (function () {
       const palabras = Util.norm(filtro.q).split(/\s+/).filter(Boolean);
       const base = Store.acotadoMotores(filtro.acotado);
       filas = base.filter((x) => {
-        if (filtro.estado && x.estado !== filtro.estado) return false;
-        if (filtro.mesa && x.mesaId !== filtro.mesa) return false;
-        if (palabras.length) {
-          const ac = Store.acotado(x.acotadoId);
-          const t = Util.norm([nombreMotor(x), x.identificacion, nombreMesa(x), x.notas, ac ? ac.nombre : '', Store.estadoAcotado(x.estado).nombre].join(' '));
-          if (!palabras.every((p) => t.includes(p))) return false;
-        }
-        return true;
-      }).sort((a, b) => {
-        const oa = Store.ESTADOS_ACOTADO.findIndex((e) => e.id === a.estado);
-        const ob = Store.ESTADOS_ACOTADO.findIndex((e) => e.id === b.estado);
-        const ma = Store.mesas().findIndex((m) => m.id === a.mesaId);
-        const mb = Store.mesas().findIndex((m) => m.id === b.mesaId);
-        return oa - ob || ma - mb || (a.posicion || 0) - (b.posicion || 0) || a.creado - b.creado;
-      });
+        if (!palabras.length) return true;
+        const ac = Store.acotado(x.acotadoId);
+        const t = Util.norm([nombreMotor(x), x.zona, x.identificacion, x.notas, ac ? ac.nombre : ''].join(' '));
+        return palabras.every((p) => t.includes(p));
+      }).sort((a, b) => (actual ? 0 : Store.acotado(a.acotadoId).nombre.localeCompare(Store.acotado(b.acotadoId).nombre, 'es', { numeric: true })) || ordenar(a, b));
       for (const id of [...seleccion]) if (!filas.some((x) => x.id === id)) seleccion.delete(id);
       contador.textContent = filas.length === base.length
         ? Util.plural(base.length, 'motor', 'motores')
@@ -92,25 +77,6 @@ window.Acotados = (function () {
           text: sel.length ? `✉ Enviar seleccionados (${sel.length})` : `✉ Enviar por correo (${filas.length})`,
           onclick: () => enviar(sel.length ? sel : filas),
         }),
-        sel.length ? el('button', {
-          type: 'button', class: 'btn', text: `🔧 Mandar a reparar (${sel.length})`,
-          title: 'Los marca como «Enviado a reparar» y prepara el correo',
-          onclick: () => Auth.con(() => {
-            const lista = sel.slice();
-            seleccion.clear();
-            Store.cambiarEstadoMotoresAcotado(lista.map((x) => x.id), 'reparacion');
-            UI.toast('Marcados como enviados a reparar');
-            enviar(lista, true);
-          }),
-        }) : null,
-        sel.length ? el('button', {
-          type: 'button', class: 'btn ok', text: `✓ Bien · para planta (${sel.length})`,
-          onclick: () => accionSel((ids) => Store.cambiarEstadoMotoresAcotado(ids, 'bien'), 'Marcados como bien, para planta'),
-        }) : null,
-        sel.length ? el('button', {
-          type: 'button', class: 'btn ghost', text: `✗ Mal · a reparar (${sel.length})`,
-          onclick: () => accionSel((ids) => Store.cambiarEstadoMotoresAcotado(ids, 'mal'), 'Marcados como mal, a reparar'),
-        }) : null,
         sel.length && otros.length ? el('select', {
           'aria-label': 'Mover a otro acotado', class: 'select-accion',
           onchange: (e) => {
@@ -126,130 +92,100 @@ window.Acotados = (function () {
         sel.length ? UI.botonBorrar(`Borrar (${sel.length})`, () => accionSel((ids) => Store.borrarMotoresAcotado(ids), 'Motores borrados')) : null);
 
       if (!filas.length) {
-        UI.llenar(destino, el('p', { class: 'vacio', text: !Store.acotados().length
-          ? 'Todavía no hay acotados. Pulsa «+ Nuevo acotado» para crear el primero.'
-          : base.length ? 'Ningún motor coincide con el filtro.'
-            : actual ? `«${actual.nombre}» está vacío. Pulsa «+ Añadir motor».` : 'No hay motores en ningún acotado. Pulsa «+ Añadir motor».' }));
+        UI.llenar(destino, el('p', { class: 'vacio', text: base.length ? 'Ningún motor coincide con la búsqueda.'
+          : actual ? `«${actual.nombre}» está vacío. Pulsa «+ Añadir motor».` : 'No hay motores en ningún acotado. Pulsa «+ Añadir motor».' }));
         return;
       }
       UI.llenar(destino, el('table', { class: 'tabla tabla-acotado' },
         el('thead', {}, el('tr', {},
           el('th', { class: 'col-check' }, UI.casillaTodos(filas.map((x) => x.id), seleccion, pintar)),
-          ['Motor', 'Para mesa'].concat(actual ? [] : ['Acotado']).concat(['Estado', 'Notas', '']).map((t) => el('th', { text: t })))),
+          (actual ? [] : ['Acotado']).concat(['Zona', 'Motor', 'Identificación', 'Notas', 'Añadido', '']).map((t) => el('th', { text: t })))),
         el('tbody', {}, filas.map((x) => {
           const ac = Store.acotado(x.acotadoId);
           return el('tr', { class: seleccion.has(x.id) ? 'seleccionada' : '' },
             el('td', { class: 'col-check' }, UI.casilla(x.id, seleccion, pintar, 'Seleccionar ' + Store.textoMotorAcotado(x))),
-            el('td', {},
-              el('strong', { text: nombreMotor(x) }),
-              x.identificacion ? el('span', { class: 'muted bloque', text: x.identificacion }) : null),
-            el('td', { text: nombreMesa(x) }),
             actual ? null : el('td', { text: ac ? ac.nombre : '—' }),
-            el('td', {},
-              el('select', {
-                class: 'select-estado', 'aria-label': 'Estado de ' + Store.textoMotorAcotado(x),
-                style: { borderLeftColor: Store.estadoAcotado(x.estado).color },
-                onchange: (e) => {
-                  const nuevo = e.target.value;
-                  e.target.value = x.estado; // solo cambia si se identifica
-                  Auth.con(() => { Store.cambiarEstadoMotoresAcotado([x.id], nuevo); UI.toast(Store.estadoAcotado(nuevo).nombre); });
-                },
-              }, Store.ESTADOS_ACOTADO.map((e) => el('option', { value: e.id, text: e.nombre, selected: e.id === x.estado }))),
-              x.fechaEstado ? el('span', { class: 'muted pequeno bloque', text: `desde ${Util.fmt(x.fechaEstado)}${x.estadoPor ? ' · ' + x.estadoPor : ''}` }) : null),
+            el('td', { text: x.zona || '—' }),
+            el('td', {}, el('strong', { text: nombreMotor(x) })),
+            el('td', { text: x.identificacion || '—' }),
             el('td', { class: 'texto', text: x.notas || '' }),
+            el('td', { class: 'muted pequeno', text: `${Util.fmtTs(x.creado)}${x.creadoPor ? ' · ' + x.creadoPor : ''}` }),
             el('td', {}, el('button', { type: 'button', class: 'btn ghost pequeno', text: 'Editar', onclick: () => Auth.con(() => formMotor(x)) })));
         }))));
     }
 
-    const segEstados = (() => {
-      const c = cuentaEstados(Store.acotadoMotores(filtro.acotado));
-      return el('div', { class: 'segmentos', role: 'group', 'aria-label': 'Filtrar por estado' },
-        [{ id: '', nombre: 'Todos' }].concat(Store.ESTADOS_ACOTADO).map((e) => el('button', {
-          type: 'button', class: 'segmento' + (filtro.estado === e.id ? ' activo' : ''), 'aria-pressed': filtro.estado === e.id ? 'true' : 'false',
-          text: e.id ? `${e.nombre} (${c.get(e.id) || 0})` : 'Todos',
-          onclick: () => { filtro.estado = e.id; App.refrescar(); },
-        })));
-    })();
-
     pintar();
+    const btnNuevo = el('button', { type: 'button', class: 'btn grande', text: '+ Nuevo acotado', onclick: () => Auth.con(() => formAcotado(null)) });
     UI.llenar(cont,
-      el('div', { class: 'vista-cab' },
-        el('h1', { text: 'Acotado' }),
-        el('div', { class: 'acciones sin-margen' },
-          el('button', { type: 'button', class: 'btn ghost', text: '+ Nuevo acotado', onclick: () => Auth.con(() => formAcotado(null)) }),
-          el('button', {
-            type: 'button', class: 'btn', text: '+ Añadir motor',
-            onclick: () => Auth.con(() => (Store.acotados().length ? formMotor(null) : formAcotado(null, true))),
-          }))),
-      el('p', { class: 'muted pista', text: 'Crea acotados por nombre y mete en ellos los motores indicando para qué mesa es cada uno. ' +
-        'Marca los que están mal para mandarlos a reparar y los que vienen bien para planta. Con las casillas puedes mover, mandar a reparar, enviar por correo o borrar varios a la vez.' }),
-      el('div', { class: 'acotados-lista' }, acotados.length ? [tarjeta(null)].concat(acotados.map(tarjeta)) : null),
-      actual ? el('div', { class: 'acotado-actual' },
-        el('h2', { text: actual.nombre }),
-        actual.notas ? el('p', { class: 'texto muted', text: actual.notas }) : null,
-        el('div', { class: 'acciones sin-margen' },
-          el('button', { type: 'button', class: 'btn ghost pequeno', text: 'Renombrar / notas', onclick: () => Auth.con(() => formAcotado(actual)) }),
-          UI.botonBorrar('Borrar acotado', () => Auth.con(() => {
-            Store.borrarAcotado(actual.id);
-            filtro.acotado = '';
-            UI.toast('Acotado borrado');
-          }), {
-            pequeno: true,
-            textoArmado: Store.acotadoMotores(actual.id).length
-              ? `¿Seguro? Se borran también sus ${Util.plural(Store.acotadoMotores(actual.id).length, 'motor', 'motores')}`
-              : '¿Seguro?',
-          }))) : null,
-      acotados.length ? el('section', { class: 'panel' },
-        el('div', { class: 'filtros' },
-          segEstados,
-          el('select', {
-            'aria-label': 'Filtrar por mesa',
-            onchange: (e) => { filtro.mesa = e.target.value; pintar(); },
-          },
-          el('option', { value: '', text: 'Todas las mesas' }),
-          Store.mesas().map((m) => el('option', { value: m.id, text: m.nombre, selected: filtro.mesa === m.id }))),
-          el('input', {
-            type: 'search', placeholder: 'Buscar motor, nº de serie, notas…', 'aria-label': 'Buscar motores', value: filtro.q, class: 'buscar-corto',
-            oninput: (e) => { filtro.q = e.target.value; pintar(); },
-          })),
-        el('div', { class: 'panel-cab sin-margen' }, contador, barraSel),
-        destino) : el('p', { class: 'vacio', text: 'Todavía no hay acotados. Pulsa «+ Nuevo acotado» para crear el primero.' }),
+      el('div', { class: 'vista-cab' }, el('h1', { text: 'Acotado' })),
+      !acotados.length
+        ? el('div', { class: 'panel vacio-grande' },
+          el('p', { text: 'Todavía no hay ningún acotado.' }),
+          el('p', { class: 'muted', text: 'Crea uno o varios acotados y añade en cada uno los motores, indicando su zona.' }),
+          btnNuevo)
+        : [
+          el('div', { class: 'barra-principal' },
+            el('button', {
+              type: 'button', class: 'btn grande', text: actual ? `+ Añadir motor a «${actual.nombre}»` : '+ Añadir motor',
+              onclick: () => Auth.con(() => formMotor(null)),
+            }),
+            el('button', { type: 'button', class: 'btn ghost', text: '+ Nuevo acotado', onclick: () => Auth.con(() => formAcotado(null)) })),
+          el('div', { class: 'acotados-lista' }, [tarjeta(null)].concat(acotados.map(tarjeta))),
+          actual ? el('div', { class: 'acotado-actual' },
+            el('h2', { text: actual.nombre }),
+            actual.notas ? el('p', { class: 'texto muted', text: actual.notas }) : null,
+            el('div', { class: 'acciones sin-margen' },
+              el('button', { type: 'button', class: 'btn ghost pequeno', text: 'Renombrar / notas', onclick: () => Auth.con(() => formAcotado(actual)) }),
+              UI.botonBorrar('Borrar acotado', () => Auth.con(() => {
+                Store.borrarAcotado(actual.id);
+                filtro.acotado = '';
+                UI.toast('Acotado borrado');
+              }), {
+                pequeno: true,
+                textoArmado: Store.acotadoMotores(actual.id).length
+                  ? `¿Seguro? Se borran también sus ${Util.plural(Store.acotadoMotores(actual.id).length, 'motor', 'motores')}`
+                  : '¿Seguro?',
+              }))) : null,
+          el('section', { class: 'panel' },
+            el('div', { class: 'filtros' },
+              el('input', {
+                type: 'search', placeholder: 'Buscar zona, motor, nº de serie, notas…', 'aria-label': 'Buscar motores', value: filtro.q, class: 'buscar-corto',
+                oninput: (e) => { filtro.q = e.target.value; pintar(); },
+              })),
+            el('div', { class: 'panel-cab sin-margen' }, contador, barraSel),
+            destino),
+          el('p', { class: 'muted pista', text: 'Pulsa un acotado para ver solo sus motores. Con las casillas puedes mover motores a otro acotado, enviarlos por correo o borrarlos.' }),
+        ],
     );
   }
 
   /* -------------------------------------------------------------- correo */
 
-  function enviar(lista, reparar) {
-    const variosAcotados = new Set(lista.map((x) => x.acotadoId)).size > 1;
-    const unAcotado = !variosAcotados && lista.length ? Store.acotado(lista[0].acotadoId) : null;
+  function enviar(lista) {
+    const ids = new Set(lista.map((x) => x.acotadoId));
+    const grupos = Store.acotados().filter((a) => ids.has(a.id)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
     Correo.abrir({
-      asunto: reparar
-        ? `Motores para reparar (${lista.length})${unAcotado ? ' · ' + unAcotado.nombre : ''}`
-        : `${unAcotado ? unAcotado.nombre : 'Acotados'}: ${Util.plural(lista.length, 'motor', 'motores')}`,
-      bloques: [{
-        titulo: reparar ? 'Motores para reparar' : 'Motores',
-        columnas: ['Acotado', 'Motor', 'Identificación', 'Para mesa', 'Estado', 'Notas'],
-        filas: lista.map((x) => {
-          const ac = Store.acotado(x.acotadoId);
-          const e = Store.estadoAcotado(x.estado);
-          return [ac ? ac.nombre : '', nombreMotor(x), x.identificacion, nombreMesa(x), { texto: e.nombre, color: e.color }, x.notas];
-        }),
-      }],
+      asunto: grupos.length === 1 ? `${grupos[0].nombre}: ${Util.plural(lista.length, 'motor', 'motores')}` : `Acotados: ${Util.plural(lista.length, 'motor', 'motores')}`,
+      bloques: grupos.map((a) => ({
+        titulo: a.nombre,
+        columnas: ['Zona', 'Motor', 'Identificación', 'Notas'],
+        filas: lista.filter((x) => x.acotadoId === a.id).sort(ordenar).map((x) => [x.zona, nombreMotor(x), x.identificacion, x.notas]),
+      })),
     });
   }
 
   /* --------------------------------------------------------- formularios */
 
-  function formAcotado(a, despuesMotor) {
+  function formAcotado(a) {
     const err = el('p', { class: 'form-error', role: 'alert', hidden: true });
-    const sugerido = 'Acotado ' + (Store.acotados().length + 1);
-    const nombre = el('input', { type: 'text', maxlength: '80', value: a ? a.nombre : sugerido });
-    const notas = el('textarea', { rows: '2', value: a ? a.notas : '', placeholder: 'Opcional: dónde está, para qué es…' });
+    let n = Store.acotados().length + 1;
+    while (Store.acotados().some((x) => Util.norm(x.nombre) === Util.norm('Acotado ' + n))) n++;
+    const nombre = el('input', { type: 'text', id: 'acoNombre', maxlength: '80', value: a ? a.nombre : 'Acotado ' + n });
+    const notas = el('textarea', { rows: '2', value: a ? a.notas : '', placeholder: 'Opcional' });
     const d = UI.dialogo({
       titulo: a ? 'Editar acotado' : 'Nuevo acotado',
       form: true,
       cuerpo: [
-        despuesMotor ? el('p', { class: 'muted', text: 'Primero crea un acotado donde meter los motores.' }) : null,
         el('label', {}, 'Nombre *', nombre),
         el('label', {}, 'Notas', notas),
         a ? UI.firma(a) : null,
@@ -257,15 +193,14 @@ window.Acotados = (function () {
       ],
       pie: [UI.botonCancelar(), el('button', { type: 'submit', class: 'btn', text: a ? 'Guardar' : 'Crear acotado' })],
       alEnviar: () => {
-        const n = nombre.value.trim();
-        if (!n) return UI.error(err, 'Escribe un nombre para el acotado.', nombre);
-        if (Store.acotados().some((x) => x !== a && Util.norm(x.nombre) === Util.norm(n))) return UI.error(err, `Ya hay un acotado llamado «${n}».`, nombre);
+        const t = nombre.value.trim();
+        if (!t) return UI.error(err, 'Escribe un nombre para el acotado.', nombre);
+        if (Store.acotados().some((x) => x !== a && Util.norm(x.nombre) === Util.norm(t))) return UI.error(err, `Ya hay un acotado llamado «${t}».`, nombre);
         d.close();
-        const nuevo = Store.guardarAcotado({ id: a ? a.id : null, nombre: n, notas: notas.value.trim() });
+        const nuevo = Store.guardarAcotado({ id: a ? a.id : null, nombre: t, notas: notas.value.trim() });
         if (!a) filtro.acotado = nuevo.id;
         UI.toast(a ? 'Acotado guardado' : 'Acotado creado');
         App.refrescar();
-        if (despuesMotor) formMotor(null);
       },
     });
     nombre.select();
@@ -274,47 +209,45 @@ window.Acotados = (function () {
   function formMotor(x, previo) {
     const err = el('p', { class: 'form-error', role: 'alert', hidden: true });
     const p = previo || {};
+    const idZonas = 'dl-aco-zonas-' + Util.uid();
     const f = {
       acotado: el('select', { id: 'acoAcotado' }, Store.acotados().map((a) => el('option', { value: a.id, text: a.nombre }))),
-      mesa: el('select', { id: 'acoMesa' },
-        el('option', { value: '', text: '— Elige la mesa —' }),
-        Store.mesas().map((m) => el('option', { value: m.id, text: m.nombre }))),
-      posicion: el('input', { type: 'number', id: 'acoPosicion', min: '1', step: '1', inputmode: 'numeric', value: x && x.posicion ? String(x.posicion) : '', placeholder: 'Opcional' }),
+      zona: el('input', { type: 'text', id: 'acoZona', list: idZonas, maxlength: '120', value: x ? x.zona : (p.zona || ''), placeholder: 'p. ej. Mesa 7' }),
+      posicion: el('input', { type: 'number', id: 'acoPosicion', min: '1', step: '1', inputmode: 'numeric', value: x && x.posicion ? String(x.posicion) : '' }),
       identificacion: el('input', { type: 'text', id: 'acoIdent', maxlength: '120', value: x ? x.identificacion : '', placeholder: 'Nº de serie, marca, potencia… (opcional)' }),
-      estado: el('select', { id: 'acoEstado' }, Store.ESTADOS_ACOTADO.map((e) => el('option', { value: e.id, text: e.nombre }))),
       notas: el('textarea', { id: 'acoNotas', rows: '2', value: x ? x.notas : '' }),
     };
     f.acotado.value = x ? x.acotadoId : (p.acotadoId || filtro.acotado || Store.acotados()[0].id);
-    if (x && x.mesaId && !Store.mesa(x.mesaId)) f.mesa.append(el('option', { value: x.mesaId, text: '(mesa eliminada)' }));
-    f.mesa.value = x ? x.mesaId : (p.mesaId || filtro.mesa || '');
-    f.estado.value = x ? x.estado : (p.estado || 'revisar');
 
     function datos() {
       const posicion = f.posicion.value === '' ? null : Number(f.posicion.value);
-      if (!f.mesa.value) { UI.error(err, 'Indica para qué mesa es el motor.', f.mesa); return null; }
+      const zonaTxt = f.zona.value.trim();
+      if (!zonaTxt) { UI.error(err, 'Indica la zona del motor.', f.zona); return null; }
       if (posicion !== null && (!Number.isInteger(posicion) || posicion < 1)) { UI.error(err, 'El número de motor debe ser un número entero mayor que 0.', f.posicion); return null; }
+      // Usa la forma ya escrita de una zona existente (evita «mesa 7» y «Mesa 7»).
+      const zona = zonasConocidas().find((z) => Util.norm(z) === Util.norm(zonaTxt)) || zonaTxt;
       return {
-        id: x ? x.id : null, acotadoId: f.acotado.value, mesaId: f.mesa.value, posicion,
-        identificacion: f.identificacion.value.trim(), estado: f.estado.value, notas: f.notas.value.trim(),
+        id: x ? x.id : null, acotadoId: f.acotado.value, zona, posicion,
+        identificacion: f.identificacion.value.trim(), notas: f.notas.value.trim(),
       };
     }
 
     const d = UI.dialogo({
-      titulo: x ? 'Editar motor del acotado' : 'Añadir motor al acotado',
+      titulo: x ? 'Editar motor' : 'Añadir motor',
       form: true,
       cuerpo: [
+        el('datalist', { id: idZonas }, zonasConocidas().map((z) => el('option', { value: z }))),
         el('div', { class: 'rejilla-form' },
           el('label', {}, 'Acotado', f.acotado),
-          el('label', {}, 'Para la mesa *', f.mesa),
-          el('label', {}, 'Motor nº (posición en la mesa)', f.posicion),
-          el('label', {}, 'Estado', f.estado)),
+          el('label', {}, 'Zona *', f.zona),
+          el('label', {}, 'Motor nº', f.posicion)),
         el('label', {}, 'Identificación', f.identificacion),
         el('label', {}, 'Notas', f.notas),
         x ? UI.firma(x) : null,
         err,
       ],
       pie: [
-        x ? UI.botonBorrar('Borrar', () => { d.close(); Store.borrarMotoresAcotado([x.id]); UI.toast('Motor borrado del acotado'); }, { clase: 'a-la-izquierda' }) : null,
+        x ? UI.botonBorrar('Borrar', () => { d.close(); Store.borrarMotoresAcotado([x.id]); UI.toast('Motor borrado'); }, { clase: 'a-la-izquierda' }) : null,
         UI.botonCancelar(),
         x ? null : el('button', {
           type: 'button', class: 'btn ghost', text: 'Guardar y añadir otro',
@@ -324,7 +257,7 @@ window.Acotados = (function () {
             d.close();
             Store.guardarMotorAcotado(dd);
             UI.toast('Motor añadido');
-            formMotor(null, { acotadoId: dd.acotadoId, mesaId: dd.mesaId, estado: dd.estado });
+            formMotor(null, { acotadoId: dd.acotadoId, zona: dd.zona });
           },
         }),
         el('button', { type: 'submit', class: 'btn', text: x ? 'Guardar' : 'Añadir' }),
@@ -337,18 +270,17 @@ window.Acotados = (function () {
         UI.toast(x ? 'Motor actualizado' : 'Motor añadido');
       },
     });
-    (f.mesa.value ? f.posicion : f.mesa).focus();
+    (f.zona.value ? f.posicion : f.zona).focus();
   }
 
   /* ---------------------------------------------------------- exportar */
 
   function exportarCSV() {
     UI.descargarCSV(`acotados-${Util.hoyISO()}.csv`,
-      ['Acotado', 'Motor nº', 'Identificación', 'Para mesa', 'Estado', 'Desde', 'Cambiado por', 'Notas', 'Añadido', 'Añadido por'],
+      ['Acotado', 'Zona', 'Motor nº', 'Identificación', 'Notas', 'Añadido', 'Añadido por'],
       Store.acotadoMotores().map((x) => {
         const ac = Store.acotado(x.acotadoId);
-        return [ac ? ac.nombre : '', x.posicion || '', x.identificacion, nombreMesa(x), Store.estadoAcotado(x.estado).nombre,
-          x.fechaEstado ? Util.fmt(x.fechaEstado) : '', x.estadoPor, x.notas, Util.fmtTs(x.creado), x.creadoPor];
+        return [ac ? ac.nombre : '', x.zona, x.posicion || '', x.identificacion, x.notas, Util.fmtTs(x.creado), x.creadoPor];
       }));
   }
 

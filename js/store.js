@@ -148,14 +148,6 @@
   const oyentes = [];
 
   const esObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  // Estados de un motor dentro de un acotado (en este orden se muestran).
-  const ESTADOS_ACOTADO = [
-    { id: 'revisar', nombre: 'Sin revisar', color: '#6b7280' },
-    { id: 'mal', nombre: 'Mal · a reparar', color: '#c62828' },
-    { id: 'reparacion', nombre: 'Enviado a reparar', color: '#d4a017' },
-    { id: 'bien', nombre: 'Bien · para planta', color: '#2e7d32' },
-  ];
-
   const str = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
   const clave = (mesaId, n) => mesaId + '#' + n;
   const copia = (v) => JSON.parse(JSON.stringify(v));
@@ -436,12 +428,9 @@
       acotadoMotores: arr(d.acotadoMotores).filter((x) => arr(d.acotados).some((a) => a.id === x.acotadoId)).map((x) => ({
         id: x.id,
         acotadoId: x.acotadoId,
-        mesaId: str(x.mesaId),
+        zona: str(x.zona).trim(),
         posicion: Number.isInteger(x.posicion) && x.posicion > 0 ? x.posicion : null,
         identificacion: str(x.identificacion).trim(),
-        estado: ESTADOS_ACOTADO.some((e) => e.id === x.estado) ? x.estado : 'revisar',
-        fechaEstado: fecha(x.fechaEstado),
-        estadoPor: str(x.estadoPor),
         notas: str(x.notas),
         creado: ts(x.creado) || Date.now(),
         creadoPor: str(x.creadoPor),
@@ -792,13 +781,11 @@
   const acotado = (id) => state.acotados.find((a) => a.id === id) || null;
   const acotadoMotores = (acotadoId) => (acotadoId ? state.acotadoMotores.filter((x) => x.acotadoId === acotadoId) : state.acotadoMotores);
   const motorAcotado = (id) => state.acotadoMotores.find((x) => x.id === id) || null;
-  const estadoAcotado = (id) => ESTADOS_ACOTADO.find((e) => e.id === id) || ESTADOS_ACOTADO[0];
 
-  /** «Motor 3 (nº serie) → Mesa 7». */
+  /** «Mesa 7 · Motor 3 (nº serie)». */
   function textoMotorAcotado(x) {
-    const m = mesa(x.mesaId);
     const nombre = (x.posicion ? 'Motor ' + x.posicion : 'Motor') + (x.identificacion ? ` (${x.identificacion})` : '');
-    return `${nombre} → ${m ? m.nombre : 'sin mesa'}`;
+    return (x.zona ? x.zona + ' · ' : '') + nombre;
   }
 
   function guardarAcotado({ id, nombre, notas }) {
@@ -830,30 +817,17 @@
   function guardarMotorAcotado(datos) {
     const ahora = Date.now();
     const campos = {
-      acotadoId: datos.acotadoId, mesaId: datos.mesaId, posicion: datos.posicion || null,
+      acotadoId: datos.acotadoId, zona: datos.zona, posicion: datos.posicion || null,
       identificacion: datos.identificacion, notas: datos.notas,
     };
     let x = datos.id ? motorAcotado(datos.id) : null;
-    const cambiaEstado = !x || x.estado !== datos.estado;
     if (x) Object.assign(x, campos, { modificado: ahora, modificadoPor: autor });
     else {
       x = Object.assign({ id: Util.uid(), creado: ahora, creadoPor: autor, modificado: null, modificadoPor: '' }, campos);
       state.acotadoMotores.push(x);
     }
-    if (cambiaEstado) Object.assign(x, { estado: datos.estado, fechaEstado: Util.hoyISO(), estadoPor: autor });
     const ac = acotado(x.acotadoId);
-    registrar('acotado', datos.id ? 'edición' : 'alta', `${ac ? ac.nombre : ''}: ${textoMotorAcotado(x)} · ${estadoAcotado(x.estado).nombre}`, x.id);
-    return guardar();
-  }
-
-  function cambiarEstadoMotoresAcotado(ids, estado) {
-    for (const id of ids) {
-      const x = motorAcotado(id);
-      if (!x || x.estado === estado) continue;
-      Object.assign(x, { estado, fechaEstado: Util.hoyISO(), estadoPor: autor });
-      const ac = acotado(x.acotadoId);
-      registrar('acotado', estadoAcotado(estado).nombre.toLowerCase(), `${ac ? ac.nombre : ''}: ${textoMotorAcotado(x)}`, x.id);
-    }
+    registrar('acotado', datos.id ? 'edición' : 'alta', `${ac ? ac.nombre : ''}: ${textoMotorAcotado(x)}`, x.id);
     return guardar();
   }
 
@@ -1008,8 +982,8 @@
     guardarIncidencia, resolverIncidencia, pideChecks, textoChecks, marcarChecks, reabrirIncidencia, borrarIncidencia,
     averias, averia, guardarAveria, borrarAveria, setTiposAveria,
     almacen, material, guardarMaterial, marcarRecibido, borrarMaterial, textoMaterial, setUnidades,
-    ESTADOS_ACOTADO, acotados, acotado, acotadoMotores, motorAcotado, estadoAcotado, textoMotorAcotado,
-    guardarAcotado, borrarAcotado, guardarMotorAcotado, cambiarEstadoMotoresAcotado, moverMotoresAcotado, borrarMotoresAcotado,
+    acotados, acotado, acotadoMotores, motorAcotado, textoMotorAcotado,
+    guardarAcotado, borrarAcotado, guardarMotorAcotado, moverMotoresAcotado, borrarMotoresAcotado,
     usuarios, usuario, anadirUsuario, comprobarClave, cambiarClave, actualizarUsuario, borrarUsuario,
     setRecuperacion, comprobarRecuperacion, get hayRecuperacion() { return !!state.recuperacion; },
     actividad: () => state.actividad,

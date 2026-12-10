@@ -98,9 +98,9 @@ window.Almacen = (function () {
 
     pintar();
     UI.llenar(cont,
-      el('div', { class: 'vista-cab' },
-        el('h1', { text: 'Almacén · material necesario' }),
-        el('button', { type: 'button', class: 'btn', text: '+ Añadir material', onclick: () => Auth.con(() => formulario(null)) })),
+      el('div', { class: 'vista-cab' }, el('h1', { text: 'Almacén · material necesario' })),
+      el('div', { class: 'barra-principal' },
+        el('button', { type: 'button', class: 'btn grande', text: '+ Añadir material', onclick: () => Auth.con(() => formulario(null)) })),
       el('section', { class: 'panel' },
         el('div', { class: 'filtros' },
           el('div', { class: 'segmentos', role: 'group', 'aria-label': 'Mostrar' }, ESTADOS.map((e) => el('button', {

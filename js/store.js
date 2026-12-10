@@ -1,14 +1,18 @@
 /*
- * Datos de la aplicación: utilidades (Util) y almacén (Store).
+ * Datos de la aplicación: utilidades (Util) y almacén de datos (Store).
  * Todo se guarda en localStorage como un único JSON.
+ *
+ * Versión 2 de los datos. Al abrir por primera vez esta versión se leen y
+ * convierten los datos de la versión 1 (que se dejan intactos como respaldo).
  */
 (function () {
   'use strict';
 
   const C = window.APP_CONFIG;
   const APP_ID = 'laminacion-motores';
-  const ESTADOS = Object.keys(C.estados); // servicio, incidencia, fuera
+  const VERSION = 2;
   const DIA_MS = 86400000;
+  const MAX_ACTIVIDAD = 5000;
 
   /* ---------------------------------------------------------------- Util */
 
@@ -18,12 +22,55 @@
     'hasta ya otra otro motor motores mesa ni si fue era tiene tenia hace'
   ).split(' '));
 
+  const pad = (n) => String(n).padStart(2, '0');
+  const isoDe = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+
+  /* SHA-256 (para no guardar las claves tal cual). Las constantes se calculan. */
+  const SHA = (function () {
+    const primos = [];
+    for (let n = 2; primos.length < 64; n++) {
+      let p = true;
+      for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; }
+      if (p) primos.push(n);
+    }
+    const frac = (x) => ((x - Math.floor(x)) * 4294967296) >>> 0;
+    return { K: primos.map((p) => frac(Math.cbrt(p))), H: primos.slice(0, 8).map((p) => frac(Math.sqrt(p))) };
+  })();
+
+  function sha256(texto) {
+    const ror = (x, n) => (x >>> n) | (x << (32 - n));
+    const bytes = new TextEncoder().encode(String(texto));
+    const l = bytes.length;
+    const total = ((l + 9 + 63) >> 6) << 6;
+    const m = new Uint8Array(total);
+    m.set(bytes);
+    m[l] = 0x80;
+    const dv = new DataView(m.buffer);
+    const bits = l * 8;
+    dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+    dv.setUint32(total - 4, bits >>> 0);
+    const w = new Uint32Array(64);
+    let H = SHA.H.slice();
+    for (let i = 0; i < total; i += 64) {
+      for (let t = 0; t < 16; t++) w[t] = dv.getUint32(i + t * 4);
+      for (let t = 16; t < 64; t++) {
+        const x = w[t - 15], y = w[t - 2];
+        w[t] = (w[t - 16] + (ror(x, 7) ^ ror(x, 18) ^ (x >>> 3)) + w[t - 7] + (ror(y, 17) ^ ror(y, 19) ^ (y >>> 10))) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let t = 0; t < 64; t++) {
+        const t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + SHA.K[t] + w[t]) | 0;
+        const t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H = [H[0] + a, H[1] + b, H[2] + c, H[3] + d, H[4] + e, H[5] + f, H[6] + g, H[7] + h].map((v) => v | 0);
+    }
+    return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+
   const Util = {
-    hoyISO() {
-      const d = new Date();
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
-        String(d.getDate()).padStart(2, '0');
-    },
+    hoyISO() { return isoDe(new Date()); },
+    isoDeTs(ts) { return ts ? isoDe(new Date(ts)) : ''; },
     esFechaISO(s) {
       if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
       const d = new Date(s + 'T00:00:00');
@@ -35,10 +82,12 @@
       return m ? `${m[3]}/${m[2]}/${m[1]}` : '—';
     },
     /** Marca de tiempo (ms) -> 'dd/mm/aaaa' */
-    fmtTs(ts) {
+    fmtTs(ts) { return ts ? Util.fmt(isoDe(new Date(ts))) : '—'; },
+    /** Marca de tiempo (ms) -> 'dd/mm/aaaa hh:mm' */
+    fmtTsHora(ts) {
       if (!ts) return '—';
       const d = new Date(ts);
-      return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+      return Util.fmt(isoDe(d)) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     },
     /** Días completos entre dos fechas ISO (b por defecto hoy). */
     dias(isoA, isoB) {
@@ -47,17 +96,11 @@
       const b = new Date((isoB && Util.esFechaISO(isoB) ? isoB : Util.hoyISO()) + 'T00:00:00');
       return Math.round((b - a) / DIA_MS);
     },
-    sumarDiasISO(dias) {
-      const d = new Date();
+    /** Suma días a una fecha ISO (por defecto hoy). */
+    sumarDias(iso, dias) {
+      const d = iso && Util.esFechaISO(iso) ? new Date(iso + 'T00:00:00') : new Date();
       d.setDate(d.getDate() + dias);
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    },
-    fmtMin(min) {
-      if (min == null || isNaN(min)) return '—';
-      min = Math.round(min);
-      if (min < 60) return `${min} min`;
-      const h = Math.floor(min / 60), m = min % 60;
-      return m ? `${h} h ${m} min` : `${h} h`;
+      return isoDe(d);
     },
     /** Minúsculas y sin acentos, para buscar. */
     norm(s) {
@@ -70,51 +113,158 @@
     uid() {
       return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     },
-    /** Número de motor a partir del texto «nº de motor o equipo» ('12', 'M12', 'motor 12'). */
-    motorNum(txt) {
-      const m = /^\s*(?:motor|mot\.?|m)?\s*(?:n[º°o]\.?)?\s*(\d+)\s*$/i.exec(String(txt == null ? '' : txt));
-      return m ? parseInt(m[1], 10) : null;
+    slug(s) {
+      return Util.norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x';
     },
     /** Palabras clave (normalizadas, sin palabras vacías). */
     palabras(s) {
       return Util.norm(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOPWORDS.has(w));
     },
-    esEnlace(s) {
-      return /^https?:\/\/\S+$/i.test(String(s || '').trim());
+    esEnlace(s) { return /^https?:\/\/\S+$/i.test(String(s || '').trim()); },
+    esEmail(s) { return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(s || '').trim()); },
+    esColor(s) { return /^#[0-9a-f]{6}$/i.test(String(s || '')); },
+    /** Color de texto legible (negro o blanco) sobre un fondo dado. */
+    contraste(hex) {
+      if (!Util.esColor(hex)) return '#ffffff';
+      const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+      const L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      // Contraste con blanco frente a contraste con negro.
+      return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#ffffff' : '#111111';
     },
+    sha256,
+    plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); },
   };
 
   /* --------------------------------------------------------------- Store */
 
-  let state = vacio();
+  let state = null; // se inicializa al final del archivo
   let guardadoOk = true;
   let errorGuardado = null;
   let avisoCarga = null;
-  let indice = null; // averías por motor (se recalcula al cambiar datos)
+  let avisoMigracion = null;
+  let indice = null; // incidencias por motor
+  let autor = '';
   const oyentes = [];
-
-  function vacio() {
-    return {
-      version: 1,
-      mesas: C.mesas.map((m) => ({ id: m.id, nombre: m.nombre, motores: m.motores })),
-      motores: {},
-      averias: [],
-      meta: { ultimaCopia: null, primerDato: null },
-    };
-  }
 
   const esObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const str = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
   const clave = (mesaId, n) => mesaId + '#' + n;
+  const copia = (v) => JSON.parse(JSON.stringify(v));
 
-  /** Valida datos (copia exportada o estado guardado). No modifica nada. */
+  function ajustesPorDefecto() {
+    return {
+      titulo: C.titulo,
+      tiposAveria: C.tiposAveria.slice(),
+      unidades: C.unidades.slice(),
+      destinatarios: C.destinatarios.map((d) => ({ id: Util.uid(), nombre: d.nombre, email: d.email, predeterminado: !!d.predeterminado })),
+      firma: '',
+      minutosSesion: C.minutosSesion,
+      diasAvisoCopia: C.diasAvisoCopia,
+      sharePointBusqueda: C.sharePointBusqueda,
+    };
+  }
+
+  function vacio() {
+    return {
+      version: VERSION,
+      ajustes: ajustesPorDefecto(),
+      mesas: C.mesas.map((m) => ({ id: m.id, nombre: m.nombre, motores: m.motores })),
+      categorias: copia(C.categorias),
+      incidencias: [],
+      averias: [],
+      almacen: [],
+      usuarios: [],
+      recuperacion: null,
+      actividad: [],
+      meta: { ultimaCopia: null, primerDato: null },
+    };
+  }
+
+  /* --- conversión desde la versión 1 */
+
+  function esV1(d) {
+    return esObj(d) && esObj(d.motores) && !Array.isArray(d.incidencias);
+  }
+
+  function migrarV1(d) {
+    const nuevo = vacio();
+    if (Array.isArray(d.mesas) && d.mesas.length) {
+      nuevo.mesas = d.mesas.filter(esObj).map((m) => ({ id: str(m.id), nombre: str(m.nombre), motores: m.motores }));
+    }
+    const nombreMesa = (id) => { const m = nuevo.mesas.find((x) => x.id === id); return m ? m.nombre : id; };
+    const fecha = (v) => (Util.esFechaISO(v) ? v : '');
+    for (const [k, m] of Object.entries(esObj(d.motores) ? d.motores : {})) {
+      const mm = /^(.+)#(\d+)$/.exec(k);
+      if (!mm || !esObj(m)) continue;
+      const base = { mesaId: mm[1], motor: parseInt(mm[2], 10), subId: '', creadoPor: '(versión anterior)', modificadoPor: '', modificado: null, cerradoPor: '' };
+      for (const h of Array.isArray(m.historial) ? m.historial : []) {
+        if (!esObj(h)) continue;
+        nuevo.incidencias.push(Object.assign({}, base, {
+          id: Util.uid(),
+          categoriaId: h.estado === 'fuera' ? 'fuera' : 'incidencia',
+          descripcion: str(h.descripcion),
+          fechaInicio: fecha(h.fechaInicio) || fecha(h.fechaFin) || Util.hoyISO(),
+          fechaFin: fecha(h.fechaFin) || fecha(h.fechaInicio) || Util.hoyISO(),
+          notas: str(h.notas),
+          notasReparacion: str(h.notasReparacion),
+          creado: Date.now(),
+        }));
+      }
+      if (m.estado === 'incidencia' || m.estado === 'fuera') {
+        nuevo.incidencias.push(Object.assign({}, base, {
+          id: Util.uid(),
+          categoriaId: m.estado,
+          descripcion: str(m.descripcion),
+          fechaInicio: fecha(m.fechaInicio) || Util.hoyISO(),
+          fechaFin: '',
+          notas: str(m.notas),
+          notasReparacion: '',
+          creado: Date.now(),
+        }));
+      }
+    }
+    for (const a of Array.isArray(d.averias) ? d.averias : []) {
+      if (!esObj(a)) continue;
+      const zona = a.mesaId ? (str(a.zonaNombre) || nombreMesa(a.mesaId)) : str(a.zonaOtra);
+      const motor = str(a.motor).trim();
+      nuevo.averias.push({
+        id: str(a.id) || Util.uid(),
+        fecha: fecha(a.fecha) || Util.hoyISO(),
+        zona,
+        equipo: /^\d+$/.test(motor) ? 'Motor ' + motor : motor,
+        tipo: str(a.tipo) || 'Otra',
+        sintoma: str(a.sintoma),
+        causa: str(a.causa),
+        solucion: str(a.solucion),
+        etiquetas: Array.isArray(a.etiquetas) ? a.etiquetas.map(str) : [],
+        enlaces: Array.isArray(a.enlaces) ? a.enlaces.map(str) : [],
+        creado: typeof a.creado === 'number' ? a.creado : Date.now(),
+        creadoPor: '(versión anterior)',
+        modificado: typeof a.modificado === 'number' ? a.modificado : null,
+        modificadoPor: '',
+      });
+    }
+    if (esObj(d.meta)) nuevo.meta = { ultimaCopia: d.meta.ultimaCopia || null, primerDato: d.meta.primerDato || null };
+    return nuevo;
+  }
+
+  /* --- validación y limpieza */
+
+  /** Valida datos (copia exportada o estado guardado, v1 o v2). No modifica nada. */
   function validar(entrada) {
     const errores = [];
     const err = (m) => { if (errores.length < 12) errores.push(m); };
-    const d = esObj(entrada) && entrada.app === APP_ID && 'datos' in entrada ? entrada.datos : entrada;
-
+    let d = esObj(entrada) && entrada.app === APP_ID && 'datos' in entrada ? entrada.datos : entrada;
     if (!esObj(d)) {
       return { ok: false, errores: ['El archivo no tiene el formato de una copia de seguridad de esta aplicación.'] };
+    }
+    let migrado = false;
+    if (esV1(d)) {
+      if (!Array.isArray(d.averias)) err('Falta la lista de averías.');
+      if (errores.length) return { ok: false, errores };
+      d = migrarV1(d);
+      migrado = true;
     }
 
     if (!Array.isArray(d.mesas) || !d.mesas.length) {
@@ -128,99 +278,163 @@
         else if (ids.has(m.id)) err(`${n}: identificador repetido (${m.id}).`);
         else ids.add(m.id);
         if (typeof m.nombre !== 'string' || !m.nombre.trim()) err(`${n}: falta el nombre.`);
-        if (!Number.isInteger(m.motores) || m.motores < 1 || m.motores > C.maxMotoresPorMesa) {
-          err(`${n}: número de motores no válido.`);
-        }
+        if (!Number.isInteger(m.motores) || m.motores < 1 || m.motores > C.maxMotoresPorMesa) err(`${n}: número de motores no válido.`);
       });
     }
-
-    if (!esObj(d.motores)) {
-      err('Falta el estado de los motores.');
+    if (!Array.isArray(d.categorias) || !d.categorias.length) {
+      err('Falta la lista de estados.');
     } else {
-      for (const [k, m] of Object.entries(d.motores)) {
-        if (!/^[^#]+#\d+$/.test(k)) { err(`Motor con clave no válida: ${k}.`); continue; }
-        if (!esObj(m) || !ESTADOS.includes(m.estado)) { err(`Motor ${k}: estado no válido.`); continue; }
-        if (m.historial !== undefined && !Array.isArray(m.historial)) { err(`Motor ${k}: historial no válido.`); continue; }
-        (m.historial || []).forEach((h, i) => { if (!esObj(h)) err(`Motor ${k}: historial ${i + 1} no válido.`); });
-      }
-    }
-
-    if (!Array.isArray(d.averias)) {
-      err('Falta la lista de averías.');
-    } else {
-      d.averias.forEach((a, i) => {
-        const n = `Avería ${i + 1}`;
-        if (!esObj(a)) { err(`${n}: formato no válido.`); return; }
-        if (typeof a.id !== 'string' || !a.id) err(`${n}: falta el identificador.`);
-        if (!Util.esFechaISO(a.fecha)) err(`${n}: fecha no válida.`);
-        if (typeof a.mesaId !== 'string') err(`${n}: falta la zona.`);
-        else if (!a.mesaId && !str(a.zonaOtra).trim()) err(`${n}: falta la zona.`);
-        if (a.etiquetas !== undefined && !Array.isArray(a.etiquetas)) err(`${n}: etiquetas no válidas.`);
-        if (a.enlaces !== undefined && !Array.isArray(a.enlaces)) err(`${n}: enlaces no válidos.`);
-        if (a.paradaMin != null && !(typeof a.paradaMin === 'number' && isFinite(a.paradaMin) && a.paradaMin >= 0)) {
-          err(`${n}: tiempo de parada no válido.`);
-        }
+      d.categorias.forEach((c, i) => {
+        if (!esObj(c) || typeof c.id !== 'string' || !c.id || typeof c.nombre !== 'string') err(`Estado ${i + 1}: formato no válido.`);
+        else if (c.sub !== undefined && !Array.isArray(c.sub)) err(`Estado «${c.nombre}»: subcategorías no válidas.`);
       });
     }
-
-    return { ok: errores.length === 0, errores, datos: d };
+    const lista = (campo, nombre, comprobar) => {
+      if (d[campo] === undefined) return;
+      if (!Array.isArray(d[campo])) { err(`La lista de ${nombre} no es válida.`); return; }
+      d[campo].forEach((x, i) => {
+        if (!esObj(x) || typeof x.id !== 'string' || !x.id) { err(`${nombre} ${i + 1}: formato no válido.`); return; }
+        if (comprobar) comprobar(x, i);
+      });
+    };
+    lista('incidencias', 'incidencias', (x, i) => {
+      if (typeof x.mesaId !== 'string' || !Number.isInteger(x.motor) || x.motor < 1) err(`Incidencia ${i + 1}: motor no válido.`);
+      if (!Util.esFechaISO(x.fechaInicio)) err(`Incidencia ${i + 1}: fecha de inicio no válida.`);
+      if (x.fechaFin && !Util.esFechaISO(x.fechaFin)) err(`Incidencia ${i + 1}: fecha de fin no válida.`);
+    });
+    lista('averias', 'averías', (x, i) => { if (!Util.esFechaISO(x.fecha)) err(`Avería ${i + 1}: fecha no válida.`); });
+    lista('almacen', 'material del almacén', (x, i) => { if (typeof x.nombre !== 'string') err(`Material ${i + 1}: falta el nombre.`); });
+    lista('usuarios', 'usuarios', (x, i) => {
+      if (typeof x.nombre !== 'string' || typeof x.hash !== 'string' || typeof x.sal !== 'string') err(`Usuario ${i + 1}: formato no válido.`);
+    });
+    return { ok: errores.length === 0, errores, datos: d, migrado };
   }
 
-  /** Copia limpia de unos datos ya validados (solo campos conocidos). */
+  /** Copia limpia de unos datos ya validados (solo campos conocidos, con valores por defecto). */
   function limpiar(d) {
     const fecha = (v) => (Util.esFechaISO(v) ? v : '');
     const ts = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : null);
-    const motores = {};
-    for (const [k, m] of Object.entries(d.motores)) {
-      const historial = (m.historial || []).map((h) => ({
-        estado: h.estado === 'fuera' ? 'fuera' : 'incidencia',
-        descripcion: str(h.descripcion),
-        fechaInicio: fecha(h.fechaInicio),
-        fechaFin: fecha(h.fechaFin),
-        notas: str(h.notas),
-        notasReparacion: str(h.notasReparacion),
-      }));
-      if (m.estado === 'servicio' && !historial.length) continue;
-      motores[k] = {
-        estado: m.estado,
-        descripcion: m.estado === 'servicio' ? '' : str(m.descripcion),
-        fechaInicio: m.estado === 'servicio' ? '' : fecha(m.fechaInicio),
-        notas: m.estado === 'servicio' ? '' : str(m.notas),
-        historial,
-      };
-    }
+    const arr = (v) => (Array.isArray(v) ? v.filter(esObj) : []);
+    const textos = (v) => (Array.isArray(v) ? v.map(str).map((t) => t.trim()).filter(Boolean) : []);
+    const def = ajustesPorDefecto();
+    const aj = esObj(d.ajustes) ? d.ajustes : {};
+    const num = (v, min, max, porDefecto) => (Number.isInteger(v) && v >= min && v <= max ? v : porDefecto);
+
+    const categorias = d.categorias.filter(esObj).map((c) => ({
+      id: str(c.id),
+      nombre: str(c.nombre).trim() || str(c.id),
+      color: Util.esColor(c.color) ? c.color.toLowerCase() : '#6b7280',
+      sub: arr(c.sub).map((s) => ({
+        id: str(s.id) || Util.uid(),
+        nombre: str(s.nombre).trim() || '(sin nombre)',
+        color: Util.esColor(s.color) ? s.color.toLowerCase() : '',
+      })),
+    }));
+    categorias[0].sub = []; // el estado normal no tiene subcategorías
+
     const meta = esObj(d.meta) ? d.meta : {};
+    const rec = esObj(d.recuperacion) && typeof d.recuperacion.hash === 'string' && typeof d.recuperacion.sal === 'string'
+      ? { hash: d.recuperacion.hash, sal: d.recuperacion.sal } : null;
+
     return {
-      version: 1,
+      version: VERSION,
+      ajustes: {
+        titulo: str(aj.titulo).trim() || def.titulo,
+        tiposAveria: textos(aj.tiposAveria).length ? textos(aj.tiposAveria) : def.tiposAveria,
+        unidades: Array.isArray(aj.unidades) ? textos(aj.unidades) : def.unidades,
+        destinatarios: Array.isArray(aj.destinatarios)
+          ? arr(aj.destinatarios).map((x) => ({ id: str(x.id) || Util.uid(), nombre: str(x.nombre).trim(), email: str(x.email).trim(), predeterminado: !!x.predeterminado }))
+          : def.destinatarios,
+        firma: str(aj.firma),
+        minutosSesion: num(aj.minutosSesion, 1, 720, def.minutosSesion),
+        diasAvisoCopia: num(aj.diasAvisoCopia, 1, 365, def.diasAvisoCopia),
+        sharePointBusqueda: typeof aj.sharePointBusqueda === 'string' ? aj.sharePointBusqueda.trim() : def.sharePointBusqueda,
+      },
       mesas: d.mesas.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores })),
-      motores,
-      averias: d.averias.map((a) => ({
+      categorias,
+      incidencias: arr(d.incidencias).map((x) => ({
+        id: x.id,
+        mesaId: x.mesaId,
+        motor: x.motor,
+        categoriaId: str(x.categoriaId),
+        subId: str(x.subId),
+        descripcion: str(x.descripcion),
+        fechaInicio: fecha(x.fechaInicio),
+        fechaFin: fecha(x.fechaFin),
+        notas: str(x.notas),
+        notasReparacion: str(x.notasReparacion),
+        creado: ts(x.creado) || Date.now(),
+        creadoPor: str(x.creadoPor),
+        modificado: ts(x.modificado),
+        modificadoPor: str(x.modificadoPor),
+        cerrado: ts(x.cerrado),
+        cerradoPor: str(x.cerradoPor),
+      })),
+      averias: arr(d.averias).map((a) => ({
         id: a.id,
-        fecha: a.fecha,
-        mesaId: a.mesaId,
-        zonaOtra: a.mesaId ? '' : str(a.zonaOtra).trim(),
-        zonaNombre: str(a.zonaNombre),
-        motor: str(a.motor).trim(),
+        fecha: fecha(a.fecha) || Util.hoyISO(),
+        zona: str(a.zona).trim(),
+        equipo: str(a.equipo).trim(),
         tipo: str(a.tipo) || 'Otra',
         sintoma: str(a.sintoma),
         causa: str(a.causa),
         solucion: str(a.solucion),
-        paradaMin: typeof a.paradaMin === 'number' ? a.paradaMin : null,
-        etiquetas: (a.etiquetas || []).map(str).map((t) => t.trim()).filter(Boolean),
-        enlaces: (a.enlaces || []).map(str).map((t) => t.trim()).filter(Util.esEnlace),
+        etiquetas: textos(a.etiquetas),
+        enlaces: textos(a.enlaces).filter(Util.esEnlace),
         creado: ts(a.creado) || Date.now(),
+        creadoPor: str(a.creadoPor),
         modificado: ts(a.modificado),
+        modificadoPor: str(a.modificadoPor),
+      })),
+      almacen: arr(d.almacen).map((x) => ({
+        id: x.id,
+        nombre: str(x.nombre).trim(),
+        cantidad: typeof x.cantidad === 'number' && isFinite(x.cantidad) && x.cantidad >= 0 ? x.cantidad : 1,
+        unidad: str(x.unidad).trim(),
+        referencia: str(x.referencia).trim(),
+        destino: str(x.destino).trim(),
+        notas: str(x.notas),
+        urgente: !!x.urgente,
+        recibido: !!x.recibido,
+        fechaRecibido: x.recibido ? fecha(x.fechaRecibido) : '',
+        recibidoPor: x.recibido ? str(x.recibidoPor) : '',
+        creado: ts(x.creado) || Date.now(),
+        creadoPor: str(x.creadoPor),
+        modificado: ts(x.modificado),
+        modificadoPor: str(x.modificadoPor),
+      })),
+      usuarios: arr(d.usuarios).map((u) => ({
+        id: u.id, nombre: str(u.nombre).trim(), hash: u.hash, sal: u.sal, admin: !!u.admin, creado: ts(u.creado) || Date.now(),
+      })),
+      recuperacion: rec,
+      actividad: arr(d.actividad).filter((x) => ts(x.ts)).slice(-MAX_ACTIVIDAD).map((x) => ({
+        id: str(x.id) || Util.uid(),
+        ts: x.ts,
+        usuario: str(x.usuario),
+        ambito: str(x.ambito),
+        accion: str(x.accion),
+        texto: str(x.texto),
+        ref: str(x.ref),
       })),
       meta: { ultimaCopia: ts(meta.ultimaCopia), primerDato: ts(meta.primerDato) },
     };
   }
 
+  /* --- cargar y guardar */
+
+  function leer(k) { return localStorage.getItem(k); }
+
   function cargar() {
     avisoCarga = null;
     indice = null;
     let raw = null;
+    let anterior = false;
     try {
-      raw = localStorage.getItem(C.storageKey);
+      raw = leer(C.storageKey);
+      if (!raw && C.storageKeyAnterior) {
+        raw = leer(C.storageKeyAnterior);
+        anterior = !!raw;
+      }
     } catch (e) {
       avisoCarga = 'El navegador no permite acceder a su almacenamiento local, así que los datos no se guardarán. (' + e.message + ')';
       guardadoOk = false;
@@ -229,12 +443,17 @@
     }
     if (!raw) { state = vacio(); return; }
     try {
-      const d = JSON.parse(raw);
-      const v = validar(d);
+      const v = validar(JSON.parse(raw));
       if (!v.ok) throw new Error(v.errores.join(' '));
       state = limpiar(v.datos);
+      if (anterior) {
+        avisoMigracion = 'Se han convertido los datos de la versión anterior al nuevo formato. Los datos originales se conservan ' +
+          'sin cambios en el navegador. Revisa que todo esté bien y descarga una copia de seguridad.';
+        registrar('ajustes', 'conversión', 'Datos convertidos desde la versión anterior', '');
+        guardar();
+      }
     } catch (e) {
-      const apartado = C.storageKey + '-danado-' + Date.now();
+      const apartado = (anterior ? C.storageKeyAnterior : C.storageKey) + '-danado-' + Date.now();
       try { localStorage.setItem(apartado, raw); } catch (_) { /* sin espacio */ }
       avisoCarga = 'Los datos guardados estaban dañados y no se han podido leer. Se han apartado sin borrarlos ' +
         `(clave «${apartado}»). Puedes restaurar una copia de seguridad desde Ajustes.`;
@@ -243,7 +462,7 @@
   }
 
   function tieneDatos() {
-    return state.averias.length > 0 || Object.keys(state.motores).length > 0;
+    return state.averias.length > 0 || state.incidencias.length > 0 || state.almacen.length > 0;
   }
 
   function guardar() {
@@ -263,73 +482,153 @@
     return guardadoOk;
   }
 
+  /* --- registro de actividad */
+
+  function registrar(ambito, accion, texto, ref) {
+    state.actividad.push({ id: Util.uid(), ts: Date.now(), usuario: autor, ambito, accion, texto, ref: ref || '' });
+    if (state.actividad.length > MAX_ACTIVIDAD) state.actividad.splice(0, state.actividad.length - MAX_ACTIVIDAD);
+  }
+
+  /* --- ajustes generales */
+
+  const ajustes = () => state.ajustes;
+  function setAjustes(parcial, texto) {
+    Object.assign(state.ajustes, parcial);
+    registrar('ajustes', 'edición', texto || 'Ajustes generales cambiados', '');
+    return guardar();
+  }
+
   /* --- mesas */
 
   const mesas = () => state.mesas;
   const mesa = (id) => state.mesas.find((m) => m.id === id) || null;
-
   function setMesas(lista) {
     state.mesas = lista.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores }));
+    registrar('ajustes', 'edición', 'Mesas cambiadas', '');
     return guardar();
   }
+  function mesaTieneDatos(mesaId) { return state.incidencias.some((x) => x.mesaId === mesaId); }
+  function motorTieneDatos(mesaId, n) { return state.incidencias.some((x) => x.mesaId === mesaId && x.motor === n); }
 
-  /* --- motores */
+  /* --- categorías de estado */
 
-  function motor(mesaId, n) {
-    const m = state.motores[clave(mesaId, n)];
-    return m || { estado: 'servicio', descripcion: '', fechaInicio: '', notas: '', historial: [] };
+  const categorias = () => state.categorias;
+  const categoriaBase = () => state.categorias[0];
+  const categoria = (id) => state.categorias.find((c) => c.id === id) || null;
+  const gravedad = (id) => { const i = state.categorias.findIndex((c) => c.id === id); return i < 0 ? 0.5 : i; };
+  function subcategoria(catId, subId) {
+    const c = categoria(catId);
+    return c && subId ? c.sub.find((s) => s.id === subId) || null : null;
+  }
+  function setCategorias(lista) {
+    state.categorias = lista;
+    registrar('ajustes', 'edición', 'Estados y subcategorías cambiados', '');
+    return guardar();
+  }
+  function usosCategoria(catId, subId) {
+    return state.incidencias.filter((x) => x.categoriaId === catId && (!subId || x.subId === subId)).length;
   }
 
-  function guardarIncidencia(mesaId, n, datos) {
-    const k = clave(mesaId, n);
-    const prev = state.motores[k];
-    state.motores[k] = {
-      estado: datos.estado,
-      descripcion: datos.descripcion,
-      fechaInicio: datos.fechaInicio,
-      notas: datos.notas,
-      historial: prev ? prev.historial : [],
+  /* --- incidencias */
+
+  const incidencias = () => state.incidencias;
+  const incidencia = (id) => state.incidencias.find((x) => x.id === id) || null;
+  const activa = (x) => !x.fechaFin;
+  /** ¿Estaba activa al final del día «iso»? */
+  const activaEn = (x, iso) => x.fechaInicio <= iso && (!x.fechaFin || x.fechaFin > iso);
+
+  function incidenciasDeMotor(mesaId, n) {
+    if (!indice) {
+      indice = new Map();
+      for (const x of state.incidencias) {
+        const k = clave(x.mesaId, x.motor);
+        if (!indice.has(k)) indice.set(k, []);
+        indice.get(k).push(x);
+      }
+    }
+    return indice.get(clave(mesaId, n)) || [];
+  }
+
+  /** Color de una incidencia: el de su subcategoría o, si no tiene, el de su categoría. */
+  function colorIncidencia(x) {
+    const s = subcategoria(x.categoriaId, x.subId);
+    if (s && s.color) return s.color;
+    const c = categoria(x.categoriaId);
+    return c ? c.color : '#6b7280';
+  }
+
+  function nombreIncidencia(x) {
+    const c = categoria(x.categoriaId);
+    const s = subcategoria(x.categoriaId, x.subId);
+    return (c ? c.nombre : 'Estado eliminado') + (s ? ' · ' + s.nombre : x.subId ? ' · (subcategoría eliminada)' : '');
+  }
+
+  const ordenGravedad = (a, b) => gravedad(b.categoriaId) - gravedad(a.categoriaId) ||
+    b.fechaInicio.localeCompare(a.fechaInicio) || b.creado - a.creado;
+
+  /**
+   * Estado de un motor (hoy o al final del día «iso»): incidencias activas
+   * (de la más grave a la menos), categoría que manda y color.
+   */
+  function estadoMotor(mesaId, n, iso) {
+    const todas = incidenciasDeMotor(mesaId, n);
+    const activas = todas.filter((x) => (iso ? activaEn(x, iso) : activa(x))).sort(ordenGravedad);
+    const base = categoriaBase();
+    if (!activas.length) return { activas, categoriaId: base.id, nombre: base.nombre, color: base.color, todas };
+    const p = activas[0];
+    return { activas, categoriaId: p.categoriaId, nombre: nombreIncidencia(p), color: colorIncidencia(p), todas };
+  }
+
+  const nombreMotor = (mesaId, n) => { const m = mesa(mesaId); return (m ? m.nombre : mesaId) + ' · Motor ' + n; };
+
+  function guardarIncidencia(datos) {
+    const ahora = Date.now();
+    let x = datos.id ? incidencia(datos.id) : null;
+    const campos = {
+      categoriaId: datos.categoriaId, subId: datos.subId || '', descripcion: datos.descripcion,
+      fechaInicio: datos.fechaInicio, notas: datos.notas,
     };
+    if (x) {
+      Object.assign(x, campos, { modificado: ahora, modificadoPor: autor });
+      registrar('incidencia', 'edición', `${nombreMotor(x.mesaId, x.motor)}: ${nombreIncidencia(x)} — ${x.descripcion}`, x.id);
+    } else {
+      x = Object.assign({
+        id: Util.uid(), mesaId: datos.mesaId, motor: datos.motor, fechaFin: '', notasReparacion: '',
+        creado: ahora, creadoPor: autor, modificado: null, modificadoPor: '', cerrado: null, cerradoPor: '',
+      }, campos);
+      state.incidencias.push(x);
+      registrar('incidencia', 'alta', `${nombreMotor(x.mesaId, x.motor)}: ${nombreIncidencia(x)} — ${x.descripcion}`, x.id);
+    }
     return guardar();
   }
 
-  function limpiarMotorSiVacio(k) {
-    const m = state.motores[k];
-    if (m && m.estado === 'servicio' && !m.historial.length) delete state.motores[k];
-  }
-
-  function reparar(mesaId, n, { fechaFin, notasReparacion }) {
-    const k = clave(mesaId, n);
-    const m = state.motores[k];
-    if (!m || m.estado === 'servicio') return true;
-    m.historial.unshift({
-      estado: m.estado,
-      descripcion: m.descripcion,
-      fechaInicio: m.fechaInicio,
-      fechaFin,
-      notas: m.notas,
-      notasReparacion,
-    });
-    Object.assign(m, { estado: 'servicio', descripcion: '', fechaInicio: '', notas: '' });
+  function resolverIncidencia(id, { fechaFin, notasReparacion }) {
+    const x = incidencia(id);
+    if (!x) return true;
+    Object.assign(x, { fechaFin, notasReparacion, cerrado: Date.now(), cerradoPor: autor });
+    registrar('incidencia', 'resuelta', `${nombreMotor(x.mesaId, x.motor)}: ${nombreIncidencia(x)} — ${x.descripcion}`, x.id);
     return guardar();
   }
 
-  function borrarIncidencia(mesaId, n) {
-    const k = clave(mesaId, n);
-    const m = state.motores[k];
-    if (!m) return true;
-    Object.assign(m, { estado: 'servicio', descripcion: '', fechaInicio: '', notas: '' });
-    limpiarMotorSiVacio(k);
+  function reabrirIncidencia(id) {
+    const x = incidencia(id);
+    if (!x) return true;
+    Object.assign(x, { fechaFin: '', cerrado: null, cerradoPor: '', modificado: Date.now(), modificadoPor: autor });
+    registrar('incidencia', 'reabierta', `${nombreMotor(x.mesaId, x.motor)}: ${nombreIncidencia(x)} — ${x.descripcion}`, x.id);
     return guardar();
   }
 
-  function borrarHistorial(mesaId, n, i) {
-    const k = clave(mesaId, n);
-    const m = state.motores[k];
-    if (!m || !m.historial[i]) return true;
-    m.historial.splice(i, 1);
-    limpiarMotorSiVacio(k);
+  function borrarIncidencia(id) {
+    const x = incidencia(id);
+    if (!x) return true;
+    state.incidencias = state.incidencias.filter((y) => y.id !== id);
+    registrar('incidencia', 'borrada', `${nombreMotor(x.mesaId, x.motor)}: ${nombreIncidencia(x)} — ${x.descripcion}`, id);
     return guardar();
+  }
+
+  /** Quita una subcategoría de las incidencias que la usan (al borrarla en Ajustes). */
+  function quitarSubDeIncidencias(catId, subId) {
+    for (const x of state.incidencias) if (x.categoriaId === catId && x.subId === subId) x.subId = '';
   }
 
   /* --- averías */
@@ -337,110 +636,167 @@
   const averias = () => state.averias;
   const averia = (id) => state.averias.find((a) => a.id === id) || null;
 
-  function zonaNombre(a) {
-    if (a.mesaId) {
-      const m = mesa(a.mesaId);
-      return m ? m.nombre : (a.zonaNombre || a.mesaId);
-    }
-    return a.zonaOtra || 'Otra zona';
-  }
-
   function guardarAveria(datos) {
     const ahora = Date.now();
-    const m = datos.mesaId ? mesa(datos.mesaId) : null;
-    const obj = {
-      id: datos.id || Util.uid(),
-      fecha: datos.fecha,
-      mesaId: datos.mesaId || '',
-      zonaOtra: datos.mesaId ? '' : datos.zonaOtra,
-      zonaNombre: m ? m.nombre : '',
-      motor: datos.motor,
-      tipo: datos.tipo,
-      sintoma: datos.sintoma,
-      causa: datos.causa,
-      solucion: datos.solucion,
-      paradaMin: datos.paradaMin,
-      etiquetas: datos.etiquetas,
-      enlaces: datos.enlaces,
-      creado: ahora,
-      modificado: null,
+    const campos = {
+      fecha: datos.fecha, zona: datos.zona, equipo: datos.equipo, tipo: datos.tipo, sintoma: datos.sintoma,
+      causa: datos.causa, solucion: datos.solucion, etiquetas: datos.etiquetas, enlaces: datos.enlaces,
     };
-    const i = datos.id ? state.averias.findIndex((a) => a.id === datos.id) : -1;
-    if (i >= 0) {
-      obj.creado = state.averias[i].creado;
-      obj.modificado = ahora;
-      state.averias[i] = obj;
+    let a = datos.id ? averia(datos.id) : null;
+    const resumen = () => `${a.zona}${a.equipo ? ' · ' + a.equipo : ''}: ${a.sintoma || a.tipo}`;
+    if (a) {
+      Object.assign(a, campos, { modificado: ahora, modificadoPor: autor });
+      registrar('averia', 'edición', resumen(), a.id);
     } else {
-      state.averias.push(obj);
+      a = Object.assign({ id: Util.uid(), creado: ahora, creadoPor: autor, modificado: null, modificadoPor: '' }, campos);
+      state.averias.push(a);
+      registrar('averia', 'alta', resumen(), a.id);
     }
-    return { ok: guardar(), averia: obj };
+    return { ok: guardar(), averia: a };
   }
 
   function borrarAveria(id) {
-    state.averias = state.averias.filter((a) => a.id !== id);
+    const a = averia(id);
+    if (!a) return true;
+    state.averias = state.averias.filter((x) => x.id !== id);
+    registrar('averia', 'borrada', `${a.zona}${a.equipo ? ' · ' + a.equipo : ''}: ${a.sintoma || a.tipo}`, id);
     return guardar();
   }
 
-  function averiasDeMotor(mesaId, n) {
-    if (!indice) {
-      indice = new Map();
-      for (const a of state.averias) {
-        const num = a.mesaId ? Util.motorNum(a.motor) : null;
-        if (num == null) continue;
-        const k = clave(a.mesaId, num);
-        if (!indice.has(k)) indice.set(k, []);
-        indice.get(k).push(a);
-      }
-    }
-    return indice.get(clave(mesaId, n)) || [];
+  function setTiposAveria(lista) {
+    state.ajustes.tiposAveria = lista;
+    registrar('ajustes', 'edición', 'Tipos de avería cambiados', '');
+    return guardar();
   }
 
-  /** Resumen de un motor: averías, incidencias (abierta + historial), parada y última avería. */
-  function statsMotor(mesaId, n) {
-    const avs = averiasDeMotor(mesaId, n);
-    const m = motor(mesaId, n);
-    let parada = 0, ultima = '';
-    for (const a of avs) {
-      parada += a.paradaMin || 0;
-      if (a.fecha > ultima) ultima = a.fecha;
-    }
-    return {
-      averias: avs.length,
-      incidencias: m.historial.length + (m.estado !== 'servicio' ? 1 : 0),
-      paradaMin: parada,
-      ultima,
+  /* --- almacén */
+
+  const almacen = () => state.almacen;
+  const material = (id) => state.almacen.find((x) => x.id === id) || null;
+  const textoMaterial = (x) => `${x.cantidad} ${x.unidad || 'ud'} · ${x.nombre}${x.referencia ? ' (ref. ' + x.referencia + ')' : ''}`;
+
+  function guardarMaterial(datos) {
+    const ahora = Date.now();
+    const campos = {
+      nombre: datos.nombre, cantidad: datos.cantidad, unidad: datos.unidad, referencia: datos.referencia,
+      destino: datos.destino, notas: datos.notas, urgente: !!datos.urgente,
     };
+    let x = datos.id ? material(datos.id) : null;
+    if (x) {
+      Object.assign(x, campos, { modificado: ahora, modificadoPor: autor });
+      registrar('almacen', 'edición', textoMaterial(x), x.id);
+    } else {
+      x = Object.assign({
+        id: Util.uid(), recibido: false, fechaRecibido: '', recibidoPor: '',
+        creado: ahora, creadoPor: autor, modificado: null, modificadoPor: '',
+      }, campos);
+      state.almacen.push(x);
+      registrar('almacen', 'alta', textoMaterial(x), x.id);
+    }
+    return guardar();
   }
 
-  function motorTieneDatos(mesaId, n) {
-    const m = state.motores[clave(mesaId, n)];
-    return !!m || averiasDeMotor(mesaId, n).length > 0;
+  function marcarRecibido(ids, recibido) {
+    for (const id of ids) {
+      const x = material(id);
+      if (!x || x.recibido === recibido) continue;
+      Object.assign(x, recibido
+        ? { recibido: true, fechaRecibido: Util.hoyISO(), recibidoPor: autor }
+        : { recibido: false, fechaRecibido: '', recibidoPor: '' });
+      registrar('almacen', recibido ? 'recibido' : 'pendiente', textoMaterial(x), x.id);
+    }
+    return guardar();
   }
 
-  function mesaTieneDatos(mesaId) {
-    const pref = mesaId + '#';
-    return Object.keys(state.motores).some((k) => k.startsWith(pref)) ||
-      state.averias.some((a) => a.mesaId === mesaId);
+  function borrarMaterial(ids) {
+    const set = new Set(ids);
+    for (const x of state.almacen) if (set.has(x.id)) registrar('almacen', 'borrado', textoMaterial(x), x.id);
+    state.almacen = state.almacen.filter((x) => !set.has(x.id));
+    return guardar();
+  }
+
+  function setUnidades(lista) {
+    state.ajustes.unidades = lista;
+    return guardar();
+  }
+
+  /* --- usuarios */
+
+  const usuarios = () => state.usuarios;
+  const usuario = (id) => state.usuarios.find((u) => u.id === id) || null;
+
+  function anadirUsuario({ nombre, clave: k, admin }) {
+    const sal = Util.uid();
+    const u = { id: Util.uid(), nombre: nombre.trim(), sal, hash: sha256(sal + ':' + k), admin: !!admin, creado: Date.now() };
+    state.usuarios.push(u);
+    registrar('ajustes', 'alta', `Usuario «${u.nombre}» añadido${u.admin ? ' (administrador)' : ''}`, u.id);
+    guardar();
+    return u;
+  }
+
+  function comprobarClave(id, k) {
+    const u = usuario(id);
+    return !!u && sha256(u.sal + ':' + k) === u.hash;
+  }
+
+  function cambiarClave(id, k) {
+    const u = usuario(id);
+    if (!u) return false;
+    u.sal = Util.uid();
+    u.hash = sha256(u.sal + ':' + k);
+    registrar('ajustes', 'edición', `Clave de «${u.nombre}» cambiada`, u.id);
+    return guardar();
+  }
+
+  function actualizarUsuario(id, cambios) {
+    const u = usuario(id);
+    if (!u) return false;
+    if (cambios.nombre != null) u.nombre = cambios.nombre.trim();
+    if (cambios.admin != null) u.admin = !!cambios.admin;
+    registrar('ajustes', 'edición', `Usuario «${u.nombre}» modificado${u.admin ? ' (administrador)' : ''}`, u.id);
+    return guardar();
+  }
+
+  function borrarUsuario(id) {
+    const u = usuario(id);
+    if (!u) return true;
+    state.usuarios = state.usuarios.filter((x) => x.id !== id);
+    registrar('ajustes', 'borrado', `Usuario «${u.nombre}» quitado`, id);
+    return guardar();
+  }
+
+  function setRecuperacion(codigo) {
+    const sal = Util.uid();
+    state.recuperacion = { sal, hash: sha256(sal + ':' + Util.norm(codigo).replace(/[^a-z0-9]/g, '')) };
+    return guardar();
+  }
+
+  function comprobarRecuperacion(codigo) {
+    const r = state.recuperacion;
+    return !!r && sha256(r.sal + ':' + Util.norm(codigo).replace(/[^a-z0-9]/g, '')) === r.hash;
   }
 
   /* --- copias de seguridad */
 
   function exportar() {
-    return { app: APP_ID, version: 1, exportado: new Date().toISOString(), datos: state };
+    return { app: APP_ID, version: VERSION, exportado: new Date().toISOString(), datos: state };
   }
 
   function resumen(entrada) {
     const v = validar(entrada);
     if (!v.ok) return v;
     const d = v.datos;
-    const motores = Object.values(d.motores);
+    const inc = Array.isArray(d.incidencias) ? d.incidencias : [];
     return {
       ok: true,
       errores: [],
+      migrado: v.migrado,
       mesas: d.mesas.length,
-      abiertas: motores.filter((m) => m.estado !== 'servicio').length,
-      historial: motores.reduce((s, m) => s + (m.historial ? m.historial.length : 0), 0),
-      averias: d.averias.length,
+      activas: inc.filter((x) => esObj(x) && !x.fechaFin).length,
+      resueltas: inc.filter((x) => esObj(x) && x.fechaFin).length,
+      averias: Array.isArray(d.averias) ? d.averias.length : 0,
+      almacen: Array.isArray(d.almacen) ? d.almacen.length : 0,
+      usuarios: Array.isArray(d.usuarios) ? d.usuarios.length : 0,
       exportado: esObj(entrada) && typeof entrada.exportado === 'string' ? entrada.exportado : null,
     };
   }
@@ -450,6 +806,7 @@
     if (!v.ok) return v;
     state = limpiar(v.datos);
     avisoCarga = null;
+    registrar('ajustes', 'restauración', 'Datos restaurados desde una copia de seguridad', '');
     return { ok: guardar(), errores: [] };
   }
 
@@ -461,8 +818,10 @@
   function necesitaCopia() {
     if (!tieneDatos()) return false;
     const desde = state.meta.ultimaCopia || state.meta.primerDato;
-    return !!desde && Date.now() - desde > C.diasAvisoCopia * DIA_MS;
+    return !!desde && Date.now() - desde > state.ajustes.diasAvisoCopia * DIA_MS;
   }
+
+  state = vacio();
 
   window.Util = Util;
   window.Store = {
@@ -472,12 +831,23 @@
     get guardadoOk() { return guardadoOk; },
     get errorGuardado() { return errorGuardado; },
     get avisoCarga() { return avisoCarga; },
+    get avisoMigracion() { return avisoMigracion; },
+    cerrarAvisoMigracion() { avisoMigracion = null; },
     get meta() { return state.meta; },
+    get autor() { return autor; },
+    set autor(v) { autor = v || ''; },
     tieneDatos,
-    mesas, mesa, setMesas,
-    motor, guardarIncidencia, reparar, borrarIncidencia, borrarHistorial,
-    averias, averia, guardarAveria, borrarAveria, zonaNombre, averiasDeMotor,
-    statsMotor, motorTieneDatos, mesaTieneDatos,
+    ajustes, setAjustes, ajustesPorDefecto,
+    mesas, mesa, setMesas, mesaTieneDatos, motorTieneDatos, nombreMotor,
+    categorias, categoriaBase, categoria, subcategoria, gravedad, setCategorias, usosCategoria, quitarSubDeIncidencias,
+    incidencias, incidencia, activa, activaEn, incidenciasDeMotor, estadoMotor, colorIncidencia, nombreIncidencia, ordenGravedad,
+    guardarIncidencia, resolverIncidencia, reabrirIncidencia, borrarIncidencia,
+    averias, averia, guardarAveria, borrarAveria, setTiposAveria,
+    almacen, material, guardarMaterial, marcarRecibido, borrarMaterial, textoMaterial, setUnidades,
+    usuarios, usuario, anadirUsuario, comprobarClave, cambiarClave, actualizarUsuario, borrarUsuario,
+    setRecuperacion, comprobarRecuperacion, get hayRecuperacion() { return !!state.recuperacion; },
+    actividad: () => state.actividad,
+    registrar(ambito, accion, texto, ref) { registrar(ambito, accion, texto, ref); return guardar(); },
     validar, resumen, exportar, importar, marcarCopia, necesitaCopia,
   };
 })();

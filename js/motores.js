@@ -45,8 +45,7 @@ window.Motores = (function () {
   }
 
   /** Clases de una incidencia respecto al rango de fechas (vacío = fuera del rango). */
-  function clasesEnRango(x, cambios) {
-    const d = filtro.desde, h = filtro.hasta;
+  function clasesEnRango(x, cambios, d = filtro.desde, h = filtro.hasta) {
     const c = [];
     if (x.fechaInicio >= d && x.fechaInicio <= h) c.push('nueva');
     if (x.fechaFin && x.fechaFin >= d && x.fechaFin <= h) c.push('resuelta');
@@ -160,7 +159,7 @@ window.Motores = (function () {
         el('button', { type: 'button', class: 'btn pequeno ghost', text: 'Ver el estado actual', onclick: () => { filtro.desde = filtro.hasta = ''; filtro.clase = ''; seleccion.clear(); App.refrescar(); } })) : null,
       leyenda(),
       el('div', { class: 'mesa-cards' }, Store.mesas().map((m) => tarjetaMesa(m, iso, cambiados))),
-      seccionIncidencias(cambios),
+      seccionIncidencias(cambios || cambiosPorIncidencia()),
     );
   }
 
@@ -207,6 +206,23 @@ window.Motores = (function () {
       hayRango() ? sel('clase', 'Filtrar por tipo de cambio', 'Todos los cambios',
         Object.entries(CLASES).map(([k, v]) => ({ valor: k, texto: v.texto }))) : null);
 
+    const pasaFiltro = (x) => (!filtro.mesa || x.mesaId === filtro.mesa) &&
+      (!filtro.cat || x.categoriaId === filtro.cat) && (!filtro.sub || x.subId === filtro.sub);
+    const ordenar = (a, b) => (a.clases.length ? CLASES[a.clases[0]].orden : 0) - (b.clases.length ? CLASES[b.clases[0]].orden : 0) ||
+      Store.ordenGravedad(a.x, b.x);
+
+    /** Incidencias con cambios hoy (nuevas, resueltas o modificadas), con los mismos filtros. */
+    function deHoy() {
+      const hoy = Util.hoyISO();
+      const lista = [];
+      for (const x of Store.incidencias()) {
+        if (!Store.mesa(x.mesaId) || !pasaFiltro(x)) continue;
+        const clases = clasesEnRango(x, cambios, hoy, hoy).filter((c) => c !== 'anterior');
+        if (clases.length) lista.push({ x, clases });
+      }
+      return lista.sort(ordenar);
+    }
+
     let filas = [];
     function calcular() {
       filas = [];
@@ -218,13 +234,10 @@ window.Motores = (function () {
           if (!clases.length) continue;
           if (filtro.clase && !clases.includes(filtro.clase)) continue;
         } else if (!Store.activa(x)) continue;
-        if (filtro.mesa && x.mesaId !== filtro.mesa) continue;
-        if (filtro.cat && x.categoriaId !== filtro.cat) continue;
-        if (filtro.sub && x.subId !== filtro.sub) continue;
+        if (!pasaFiltro(x)) continue;
         filas.push({ x, clases });
       }
-      filas.sort((a, b) => (a.clases.length ? CLASES[a.clases[0]].orden : 0) - (b.clases.length ? CLASES[b.clases[0]].orden : 0) ||
-        Store.ordenGravedad(a.x, b.x));
+      filas.sort(ordenar);
       for (const id of [...seleccion]) if (!filas.some((f) => f.x.id === id)) seleccion.delete(id);
     }
 
@@ -232,11 +245,26 @@ window.Motores = (function () {
       calcular();
       const ids = filas.map((f) => f.x.id);
       const n = seleccion.size;
+      // Por defecto se envía solo lo del día (o del rango): las «activas de antes» solo
+      // van si se seleccionan o con «Enviar todas».
+      const hoy = hayRango() ? filas.filter((f) => f.clases.some((c) => c !== 'anterior')) : deHoy();
+      const textoDia = hayRango() ? (filtro.desde === filtro.hasta ? 'del día' : 'del rango') : 'de hoy';
       UI.llenar(barraSel,
-        el('button', {
-          type: 'button', class: 'btn secundario', disabled: !filas.length,
-          text: n ? `✉ Enviar seleccionadas (${n})` : `✉ Enviar por correo (${filas.length})`,
-          onclick: () => enviar(n ? filas.filter((f) => seleccion.has(f.x.id)) : filas),
+        n ? el('button', {
+          type: 'button', class: 'btn secundario',
+          text: `✉ Enviar seleccionadas (${n})`,
+          onclick: () => enviar(filas.filter((f) => seleccion.has(f.x.id))),
+        }) : el('button', {
+          type: 'button', class: 'btn secundario', disabled: !hoy.length,
+          title: hoy.length ? 'Incidencias nuevas, resueltas o modificadas ' + textoDia : 'No hay cambios ' + textoDia,
+          text: `✉ Enviar las ${textoDia} (${hoy.length})`,
+          onclick: () => enviar(hoy, true),
+        }),
+        n ? null : el('button', {
+          type: 'button', class: 'btn ghost', disabled: !filas.length,
+          title: hayRango() ? 'Todas las de la tabla, también las activas de antes' : 'Todas las incidencias activas',
+          text: `Enviar todas (${filas.length})`,
+          onclick: () => enviar(filas),
         }));
       if (!filas.length) {
         UI.llenar(destino, el('p', {
@@ -247,6 +275,7 @@ window.Motores = (function () {
         }));
         return;
       }
+      const clasesHoy = new Map(hayRango() ? [] : hoy.map((f) => [f.x.id, f.clases]));
       UI.llenar(destino, el('table', { class: 'tabla' },
         el('thead', {}, el('tr', {},
           el('th', { class: 'col-check' }, UI.casillaTodos(ids, seleccion, pintar)),
@@ -268,13 +297,21 @@ window.Motores = (function () {
           el('td', { text: Util.fmt(x.fechaInicio) }),
           hayRango()
             ? el('td', {}, clases.map((c) => el('span', { class: 'chip-clase ' + c, text: CLASES[c].texto + (c === 'resuelta' ? ' ' + Util.fmt(x.fechaFin) : '') })))
-            : el('td', { class: 'num', text: String(Util.dias(x.fechaInicio)) }),
+            : el('td', { class: 'num' }, String(Util.dias(x.fechaInicio)),
+              (clasesHoy.get(x.id) || []).map((c) => el('span', { class: 'chip-clase ' + c, text: CLASES[c].texto + ' hoy' }))),
           el('td', { class: 'muted', text: x.modificadoPor || x.creadoPor || '—' }));
         }))));
     }
 
-    function enviar(lista) {
+    function enviar(lista, soloCambios) {
       const rango = hayRango();
+      if (soloCambios && !rango) {
+        Correo.abrir({
+          asunto: `Motores: cambios de hoy (${Util.fmt(Util.hoyISO())})`,
+          bloques: [bloqueIncidencias('Cambios de hoy', lista)],
+        });
+        return;
+      }
       Correo.abrir({
         asunto: rango ? `Motores: cambios ${Calendario.texto(filtro.desde, filtro.hasta).replace(/^Del/, 'del').replace(/^Hoy/, 'de hoy')}` : `Motores: incidencias activas a ${Util.fmt(Util.hoyISO())}`,
         bloques: [bloqueIncidencias(rango ? 'Incidencias' : 'Incidencias activas', lista.map((f) => ({ x: f.x, clases: f.clases })))],

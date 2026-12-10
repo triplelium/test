@@ -82,6 +82,13 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   - La tabla distingue las incidencias **nuevas**, **resueltas**, **modificadas** y
     las **activas de antes**.
   - Todo se puede enviar por correo, por ejemplo lo que cambió en un día concreto.
+- **Enviar las incidencias por correo:**
+  - Por defecto, **✉ Enviar las de hoy** envía solo las incidencias nuevas, resueltas
+    o modificadas hoy. En la tabla llevan la etiqueta «Nueva hoy» o «Modificada hoy».
+  - **Enviar todas** envía todas las incidencias activas.
+  - Si marcas casillas en la tabla, se envían solo las seleccionadas.
+  - Con el filtro de fechas pasa lo mismo: por defecto van solo los cambios de ese día
+    o rango, y «Enviar todas» añade también las activas de antes.
 
 **Averías**
 - Es un registro de averías y soluciones para consultarlo cuando vuelvan a pasar, y

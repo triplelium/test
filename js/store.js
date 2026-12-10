@@ -162,6 +162,8 @@
       minutosSesion: C.minutosSesion,
       diasAvisoCopia: C.diasAvisoCopia,
       sharePointBusqueda: C.sharePointBusqueda,
+      correoWeb: C.correoWeb,
+      correoModo: 'web',
     };
   }
 
@@ -324,6 +326,8 @@
       id: str(c.id),
       nombre: str(c.nombre).trim() || str(c.id),
       color: Util.esColor(c.color) ? c.color.toLowerCase() : '#6b7280',
+      // Casillas «Desconectado» y «Desacoplado» (por defecto en «Fuera de servicio»).
+      checks: c.checks === undefined ? c.id === 'fuera' : !!c.checks,
       sub: arr(c.sub).map((s) => ({
         id: str(s.id) || Util.uid(),
         nombre: str(s.nombre).trim() || '(sin nombre)',
@@ -331,6 +335,7 @@
       })),
     }));
     categorias[0].sub = []; // el estado normal no tiene subcategorías
+    categorias[0].checks = false;
 
     const meta = esObj(d.meta) ? d.meta : {};
     const rec = esObj(d.recuperacion) && typeof d.recuperacion.hash === 'string' && typeof d.recuperacion.sal === 'string'
@@ -349,6 +354,8 @@
         minutosSesion: num(aj.minutosSesion, 1, 720, def.minutosSesion),
         diasAvisoCopia: num(aj.diasAvisoCopia, 1, 365, def.diasAvisoCopia),
         sharePointBusqueda: typeof aj.sharePointBusqueda === 'string' ? aj.sharePointBusqueda.trim() : def.sharePointBusqueda,
+        correoWeb: typeof aj.correoWeb === 'string' && /^https:\/\//i.test(aj.correoWeb.trim()) ? aj.correoWeb.trim() : def.correoWeb,
+        correoModo: aj.correoModo === 'escritorio' ? 'escritorio' : 'web',
       },
       mesas: d.mesas.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores })),
       categorias,
@@ -363,6 +370,8 @@
         fechaFin: fecha(x.fechaFin),
         notas: str(x.notas),
         notasReparacion: str(x.notasReparacion),
+        desconectado: !!x.desconectado,
+        desacoplado: !!x.desacoplado,
         creado: ts(x.creado) || Date.now(),
         creadoPor: str(x.creadoPor),
         modificado: ts(x.modificado),
@@ -587,6 +596,7 @@
     const campos = {
       categoriaId: datos.categoriaId, subId: datos.subId || '', descripcion: datos.descripcion,
       fechaInicio: datos.fechaInicio, notas: datos.notas,
+      desconectado: !!datos.desconectado, desacoplado: !!datos.desacoplado,
     };
     if (x) {
       Object.assign(x, campos, { modificado: ahora, modificadoPor: autor });
@@ -599,6 +609,26 @@
       state.incidencias.push(x);
       registrar('incidencia', 'alta', `${nombreMotor(x.mesaId, x.motor)}: ${nombreIncidencia(x)} — ${x.descripcion}`, x.id);
     }
+    return guardar();
+  }
+
+  /** ¿El estado de esta incidencia pide las casillas desconectado/desacoplado? */
+  function pideChecks(x) {
+    const c = categoria(x.categoriaId);
+    return !!(c && c.checks);
+  }
+
+  /** Texto «Desconectado: sí · Desacoplado: no» (vacío si el estado no lo pide). */
+  function textoChecks(x) {
+    if (!pideChecks(x)) return '';
+    return `Desconectado: ${x.desconectado ? 'sí' : 'no'} · Desacoplado: ${x.desacoplado ? 'sí' : 'no'}`;
+  }
+
+  function marcarChecks(id, cambios) {
+    const x = incidencia(id);
+    if (!x) return true;
+    Object.assign(x, cambios, { modificado: Date.now(), modificadoPor: autor });
+    registrar('incidencia', 'edición', `${nombreMotor(x.mesaId, x.motor)}: ${textoChecks(x)}`, x.id);
     return guardar();
   }
 
@@ -841,7 +871,7 @@
     mesas, mesa, setMesas, mesaTieneDatos, motorTieneDatos, nombreMotor,
     categorias, categoriaBase, categoria, subcategoria, gravedad, setCategorias, usosCategoria, quitarSubDeIncidencias,
     incidencias, incidencia, activa, activaEn, incidenciasDeMotor, estadoMotor, colorIncidencia, nombreIncidencia, ordenGravedad,
-    guardarIncidencia, resolverIncidencia, reabrirIncidencia, borrarIncidencia,
+    guardarIncidencia, resolverIncidencia, pideChecks, textoChecks, marcarChecks, reabrirIncidencia, borrarIncidencia,
     averias, averia, guardarAveria, borrarAveria, setTiposAveria,
     almacen, material, guardarMaterial, marcarRecibido, borrarMaterial, textoMaterial, setUnidades,
     usuarios, usuario, anadirUsuario, comprobarClave, cambiarClave, actualizarUsuario, borrarUsuario,

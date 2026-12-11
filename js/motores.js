@@ -381,7 +381,7 @@ window.Motores = (function () {
           debajo.push({ texto: 'Desconectado: ' + (x.desconectado ? 'SÍ' : 'no'), fuerte: x.desconectado });
           debajo.push({ texto: 'Desacoplado: ' + (x.desacoplado ? 'SÍ' : 'no'), fuerte: x.desacoplado });
         }
-        if (x.notasReparacion) debajo.push({ texto: 'Solución: ' + x.notasReparacion, fuerte: true });
+        if (x.notasReparacion) debajo.push({ texto: 'Solución: ' + x.notasReparacion, fuerte: true, color: '#2e7d32' });
         return [
           mesa ? mesa.nombre : x.mesaId,
           String(x.motor),

@@ -13,7 +13,8 @@
  *
  * Correo.abrir({ asunto, intro, bloques: [{ titulo, columnas: [..], filas: [[celda, ..]] }] })
  * Una celda puede ser texto o { texto, color, debajo } (etiqueta de color; «debajo»
- * es una lista opcional de líneas { texto, fuerte } que se ponen bajo la etiqueta).
+ * es una lista opcional de líneas { texto, fuerte, color } que se ponen bajo la
+ * etiqueta; si una línea lleva color, sale también como etiqueta de ese color).
  */
 window.Correo = (function () {
   'use strict';
@@ -35,7 +36,9 @@ window.Correo = (function () {
       : '';
     const celda = (c) => {
       if (c && typeof c === 'object' && c.color) {
-        const lineas = (c.debajo || []).map((d) => `<div style="margin-top:3px;font-size:12px;${d.fuerte ? 'font-weight:bold;color:#111' : 'color:#555'}">${esc(d.texto).replace(/\n/g, '<br>')}</div>`).join('');
+        const lineas = (c.debajo || []).map((d) => d.color
+          ? `<div style="margin-top:4px"><span style="display:inline-block;padding:1px 8px;border-radius:10px;background:${d.color};color:${Util.contraste(d.color)};font-size:12px;font-weight:bold">${esc(d.texto).replace(/\n/g, '<br>')}</span></div>`
+          : `<div style="margin-top:3px;font-size:12px;${d.fuerte ? 'font-weight:bold;color:#111' : 'color:#555'}">${esc(d.texto).replace(/\n/g, '<br>')}</div>`).join('');
         return `<span style="display:inline-block;padding:1px 8px;border-radius:10px;background:${c.color};color:${Util.contraste(c.color)};font-weight:bold;white-space:nowrap">${esc(c.texto)}</span>${lineas}`;
       }
       return esc(textoCelda(c)).replace(/\n/g, '<br>');

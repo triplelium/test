@@ -41,6 +41,11 @@ Las copias de seguridad de la versión anterior también se pueden restaurar.
 
 ## Usuarios y claves
 
+**Por defecto está desactivado:** la aplicación no pide usuario ni clave, Ajustes está
+abierto y los cambios no llevan nombre. Se activa en **Ajustes → Usuarios y claves**
+(al activarlo se crea o se pide un administrador) y se puede volver a desactivar; los
+usuarios guardados se conservan. Lo que sigue explica cómo funciona cuando está activado.
+
 Para **hacer cualquier cambio** hay que identificarse con un usuario y su clave:
 incidencias, averías, almacén y ajustes. Cada cambio queda firmado con el nombre de
 quien lo hace, y todo se apunta en el **registro de actividad**. Para consultar no hace

@@ -7,6 +7,10 @@
  *
  * La sesión se guarda solo en esta pestaña (sessionStorage) y se cierra tras
  * unos minutos sin actividad (Ajustes → General).
+ *
+ * Todo esto se puede desactivar en Ajustes → Usuarios y claves: entonces no se
+ * pide nada, cualquiera puede cambiarlo todo y los cambios no llevan nombre.
+ * Los usuarios guardados se conservan para cuando se vuelva a activar.
  */
 window.Auth = (function () {
   'use strict';
@@ -47,7 +51,12 @@ window.Auth = (function () {
     return !!sesion;
   }
 
-  function actual() { return sesion ? Store.usuario(sesion.id) : null; }
+  /** ¿Está activado el sistema de usuarios y claves? */
+  const activo = () => !!Store.ajustes().usuarios;
+  // Usuario ficticio que se usa con el sistema de usuarios desactivado.
+  const LIBRE = Object.freeze({ id: '', nombre: '', admin: true });
+
+  function actual() { return activo() && sesion ? Store.usuario(sesion.id) : null; }
 
   function entrar(u) {
     sesion = { id: u.id, ultimo: Date.now() };
@@ -241,6 +250,7 @@ window.Auth = (function () {
    * Resuelve con el usuario, o con null si se cancela.
    */
   async function exigir(opciones = {}) {
+    if (!activo()) { Store.autor = ''; return LIBRE; }
     comprobar(false);
     const u = actual();
     if (u && (!opciones.admin || u.admin)) {
@@ -259,6 +269,7 @@ window.Auth = (function () {
 
   /** Bloque de la barra superior con el usuario actual. */
   function widget() {
+    if (!activo()) return null;
     comprobar(false);
     const u = actual();
     if (!u) {
@@ -270,7 +281,7 @@ window.Auth = (function () {
   }
 
   return {
-    leerSesion, actual, exigir, con, salir, widget, entrar,
+    leerSesion, actual, exigir, con, salir, widget, entrar, activo,
     validarClaves, nombreLibre, mostrarCodigoRecuperacion, MIN_CLAVE,
     get aviso() { return aviso; },
     cerrarAviso() { aviso = null; },

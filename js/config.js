@@ -68,6 +68,8 @@ window.APP_CONFIG = {
   ],
 
   // Minutos sin actividad tras los que se cierra la sesión de usuario.
+  // Pedir usuario y clave para hacer cambios (se puede cambiar en Ajustes).
+  usuarios: false,
   minutosSesion: 15,
 
   // Límite de motores por mesa al editar en Ajustes.

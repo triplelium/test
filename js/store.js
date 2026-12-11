@@ -159,6 +159,7 @@
       unidades: C.unidades.slice(),
       destinatarios: C.destinatarios.map((d) => ({ id: Util.uid(), nombre: d.nombre, email: d.email, predeterminado: !!d.predeterminado })),
       firma: '',
+      usuarios: !!C.usuarios,
       minutosSesion: C.minutosSesion,
       diasAvisoCopia: C.diasAvisoCopia,
       sharePointBusqueda: C.sharePointBusqueda,
@@ -355,6 +356,7 @@
           ? arr(aj.destinatarios).map((x) => ({ id: str(x.id) || Util.uid(), nombre: str(x.nombre).trim(), email: str(x.email).trim(), predeterminado: !!x.predeterminado }))
           : def.destinatarios,
         firma: str(aj.firma),
+        usuarios: typeof aj.usuarios === 'boolean' ? aj.usuarios : def.usuarios,
         minutosSesion: num(aj.minutosSesion, 1, 720, def.minutosSesion),
         diasAvisoCopia: num(aj.diasAvisoCopia, 1, 365, def.diasAvisoCopia),
         sharePointBusqueda: typeof aj.sharePointBusqueda === 'string' ? aj.sharePointBusqueda.trim() : def.sharePointBusqueda,

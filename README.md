@@ -95,16 +95,21 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   - La tabla distingue las incidencias **nuevas**, **resueltas**, **modificadas** y
     las **activas de antes**.
   - Todo se puede enviar por correo, por ejemplo lo que cambió en un día concreto.
-- **Listado de incidencias:** con los botones **Activas / Resueltas / Todas** se ven
-  también las resueltas, sin entrar en cada motor. Las resueltas muestran la fecha en
-  que se resolvieron y salen después de las activas, de la más reciente a la más antigua.
+- **Listado de incidencias:**
+  - Un **filtro de día** arriba muestra, por defecto, las incidencias que cambiaron
+    **hoy** (nuevas, resueltas o modificadas). Puedes elegir otro día en el
+    calendario, volver con **Hoy** o ver **Todos los días**.
+  - Con los botones **Activas / Resueltas / Todas** se ven también las resueltas, sin
+    entrar en cada motor. Las resueltas muestran la fecha en que se resolvieron.
 - **Enviar las incidencias por correo:**
-  - Por defecto, **✉ Enviar las de hoy** envía solo las incidencias nuevas, resueltas
-    o modificadas hoy. En la tabla llevan la etiqueta «Nueva hoy» o «Modificada hoy».
-  - **Enviar todas** envía todas las incidencias activas.
-  - Si marcas casillas en la tabla, se envían solo las seleccionadas.
-  - Con el filtro de fechas pasa lo mismo: por defecto van solo los cambios de ese día
-    o rango, y «Enviar todas» añade también las activas de antes.
+  - **✉ Enviar por correo** envía lo que se ve en la lista (por defecto, los cambios
+    de hoy). Si marcas casillas en la tabla, se envían solo las seleccionadas.
+  - Con el filtro de fechas por rango, «Enviar las del rango» manda solo los cambios y
+    «Enviar todas» añade también las activas de antes.
+  - En el correo las incidencias van **ordenadas por mesa**, en el orden de
+    Ajustes → Mesas (de la 7 y la 0 hasta la tijera), y luego por motor.
+  - Debajo del estado se ve si el motor está **desconectado** o **desacoplado** (en
+    negrita cuando sí) y la **solución** aplicada, si está resuelta.
 
 **Averías**
 - Es un registro de averías y soluciones para consultarlo cuando vuelvan a pasar, y

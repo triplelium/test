@@ -543,3 +543,9 @@ main .banner { margin-bottom: 12px; }
 .fila-movida td { animation: resaltar 1.6s ease-out; }
 @keyframes resaltar { from { background: color-mix(in srgb, var(--acento) 22%, transparent); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .fila-movida td { animation: none; background: color-mix(in srgb, var(--acento) 10%, transparent); } }
+
+/* Filtro de día de la lista de incidencias */
+.filtro-dia { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.filtro-dia .en-linea { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin: 0; }
+.filtro-dia input[type=date] { width: auto; }
+.btn.ghost.activo { background: var(--acento); color: var(--acento-txt); border-color: var(--acento); }

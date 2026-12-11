@@ -109,7 +109,7 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   - En el correo las incidencias van **ordenadas por mesa**, en el orden de
     Ajustes → Mesas (de la 7 y la 0 hasta la tijera), y luego por motor.
   - Debajo del estado se ve si el motor está **desconectado** o **desacoplado** (en
-    negrita cuando sí) y la **solución** aplicada, si está resuelta.
+    negrita cuando sí) y la **solución** aplicada en una etiqueta verde, si está resuelta.
 
 **Averías**
 - Es un registro de averías y soluciones para consultarlo cuando vuelvan a pasar, y

@@ -16,7 +16,7 @@ window.Ajustes = (function () {
 
   function render(cont) {
     const u = Auth.actual();
-    if (!u || !u.admin) {
+    if (Auth.activo() && (!u || !u.admin)) {
       UI.llenar(cont,
         el('div', { class: 'vista-cab' }, el('h1', { text: 'Ajustes' })),
         el('section', { class: 'panel bloqueado' },
@@ -33,7 +33,7 @@ window.Ajustes = (function () {
     UI.llenar(cont,
       el('div', { class: 'vista-cab' }, el('h1', { text: 'Ajustes' })),
       el('nav', { class: 'indice-ajustes', 'aria-label': 'Secciones de ajustes' }, indice),
-      seccionUsuarios(u),
+      Auth.activo() ? seccionUsuarios(u) : seccionUsuariosApagado(),
       seccionEstados(),
       seccionMesas(),
       seccionListas(),
@@ -47,10 +47,35 @@ window.Ajustes = (function () {
 
   /* ----------------------------------------------------------- usuarios */
 
+  /** Con el sistema de usuarios desactivado: solo el botón para activarlo. */
+  function seccionUsuariosApagado() {
+    const n = Store.usuarios().length;
+    return panel('Usuarios y claves',
+      nota('Desactivado: no se pide usuario ni clave para hacer cambios, Ajustes está abierto y los cambios no llevan el nombre de quien los hace. ' +
+        'Si más adelante la usan varias personas, actívalo: cada cambio quedará firmado y solo los administradores podrán borrar y cambiar los Ajustes.'),
+      n ? nota(`Hay ${Util.plural(n, 'usuario guardado', 'usuarios guardados')} de antes; se conservan y vuelven a servir al activarlo.`) : null,
+      el('div', { class: 'acciones' }, el('button', {
+        type: 'button', class: 'btn secundario', text: 'Activar usuarios y claves',
+        onclick: async () => {
+          Store.setAjustes({ usuarios: true }, 'Usuarios y claves activados');
+          // Hace falta un administrador para seguir en Ajustes: se crea o se pide ahora.
+          const u = await Auth.exigir({ admin: true, motivo: 'Para activar los usuarios entra como administrador.' });
+          if (!u) { Store.setAjustes({ usuarios: false }, 'Activación de usuarios cancelada'); UI.toast('No se han activado los usuarios'); return; }
+          UI.toast('Usuarios y claves activados');
+          App.refrescar();
+        },
+      })));
+  }
+
   function seccionUsuarios(yo) {
     const lista = Store.usuarios().slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const admins = lista.filter((x) => x.admin).length;
     return panel('Usuarios y claves',
+      el('div', { class: 'acciones sin-margen' }, el('button', {
+        type: 'button', class: 'btn ghost pequeno', text: 'Desactivar usuarios y claves',
+        title: 'Deja de pedir usuario y clave; los usuarios se conservan',
+        onclick: () => { Store.setAjustes({ usuarios: false }, 'Usuarios y claves desactivados'); Auth.salir(); UI.toast('Usuarios y claves desactivados'); },
+      })),
       nota('Cada cambio queda firmado con el nombre del usuario que lo hace. Todos los usuarios pueden añadir, editar y resolver incidencias y añadir averías; solo los administradores pueden borrarlas y cambiar los Ajustes. ' +
         'Sin servidor no hay seguridad real: la clave evita cambios por descuido y deja constancia de quién los hizo.'),
       el('div', { class: 'tabla-wrap' }, el('table', { class: 'tabla' },
@@ -445,7 +470,7 @@ window.Ajustes = (function () {
     return panel('General',
       el('div', { class: 'rejilla-form' },
         el('label', {}, 'Título de la aplicación (pestaña del navegador)', titulo),
-        el('label', {}, 'Cerrar la sesión tras (minutos sin actividad)', minutos),
+        Auth.activo() ? el('label', {}, 'Cerrar la sesión tras (minutos sin actividad)', minutos) : null,
         el('label', {}, 'Avisar de copia de seguridad cada (días)', dias),
         el('label', {}, 'Búsqueda de SharePoint (se añade el texto buscado)', sp)),
       err,

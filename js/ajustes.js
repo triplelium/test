@@ -303,7 +303,7 @@ window.Ajustes = (function () {
       App.refrescar();
     }
     function insertarDebajo(i) {
-      const nueva = { id: 'mesa-' + Util.uid(), nombre: '', motores: 10 };
+      const nueva = { id: 'mesa-' + Util.uid(), nombre: '', motores: 10, inicio: 1 };
       aj.mesas.splice(i + 1, 0, nueva);
       aj.mesaMovida = nueva.id;
       cambio();
@@ -311,6 +311,9 @@ window.Ajustes = (function () {
       const inp = document.getElementById('mesa-nombre-' + nueva.id);
       if (inp) inp.focus();
     }
+    const textoRango = (m) => (Number.isInteger(m.motores) && m.motores > 0
+      ? ` del ${Store.primerMotor(m)} al ${Store.ultimoMotor(m)}` : '');
+    function rango(m) { const s = document.getElementById('mesa-rango-' + m.id); if (s) s.textContent = textoRango(m); }
     const movida = aj.mesaMovida;
     aj.mesaMovida = null;
 
@@ -319,8 +322,14 @@ window.Ajustes = (function () {
       el('td', {}, el('input', {
         type: 'number', min: '1', max: String(C.maxMotoresPorMesa), step: '1', value: String(m.motores),
         'aria-label': `Número de motores de la mesa ${i + 1}`, class: 'in-num',
-        oninput: (e) => { m.motores = e.target.value === '' ? NaN : Number(e.target.value); cambio(); },
+        oninput: (e) => { m.motores = e.target.value === '' ? NaN : Number(e.target.value); cambio(); rango(m); },
+        id: 'mesa-num-' + m.id,
       })),
+      el('td', {}, el('select', {
+        id: 'mesa-inicio-' + m.id, class: 'in-inicio', 'aria-label': `Primer motor de la mesa ${i + 1}`,
+        onchange: (e) => { m.inicio = Number(e.target.value); cambio(); rango(m); },
+      }, [0, 1].map((v) => el('option', { value: String(v), text: String(v), selected: (m.inicio === 0 ? 0 : 1) === v }))),
+      el('span', { class: 'muted pequeno', id: 'mesa-rango-' + m.id, text: textoRango(m) })),
       el('td', {}, el('span', { class: 'acciones sin-margen' },
         el('button', { type: 'button', id: 'mesa-sub-' + m.id, class: 'btn ghost pequeno', title: 'Subir una posición', text: '↑ Subir', disabled: i === 0, onclick: () => mover(i, i - 1) }),
         el('button', { type: 'button', id: 'mesa-baj-' + m.id, class: 'btn ghost pequeno', title: 'Bajar una posición', text: '↓ Bajar', disabled: i === aj.mesas.length - 1, onclick: () => mover(i, i + 1) }),
@@ -346,12 +355,12 @@ window.Ajustes = (function () {
           const nueva = b.find((m) => m.id === orig.id);
           if (!nueva) {
             if (Store.mesaTieneDatos(orig.id)) avisos.push(`«${orig.nombre}» se quita y tiene incidencias registradas.`);
-          } else if (nueva.motores < orig.motores) {
-            const fuera = [];
-            for (let n = nueva.motores + 1; n <= orig.motores; n++) if (Store.motorTieneDatos(orig.id, n)) fuera.push(n);
+          } else {
+            const fuera = Store.numerosMotor(orig).filter((n) => !Store.motorEnMesa(nueva, n) && Store.motorTieneDatos(orig.id, n));
             if (fuera.length) {
               avisos.push(`«${orig.nombre}»: ${fuera.length === 1 ? 'el motor' : 'los motores'} ${fuera.join(', ')} ` +
-                `${fuera.length === 1 ? 'tiene incidencias y quedaría' : 'tienen incidencias y quedarían'} fuera al bajar a ${nueva.motores}.`);
+                `${fuera.length === 1 ? 'tiene incidencias y quedaría' : 'tienen incidencias y quedarían'} fuera ` +
+                `con los motores ${Store.primerMotor(nueva)} a ${Store.ultimoMotor(nueva)}.`);
             }
           }
         }
@@ -360,7 +369,7 @@ window.Ajustes = (function () {
           return;
         }
       }
-      const lista = b.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores }));
+      const lista = b.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores, inicio: m.inicio === 0 ? 0 : 1 }));
       aj.mesas = null; aj.avisosMesas = null; aj.confirmado = false;
       Store.setMesas(lista);
       UI.toast('Mesas guardadas');
@@ -369,10 +378,10 @@ window.Ajustes = (function () {
 
     const sinGuardar = JSON.stringify(aj.mesas) !== JSON.stringify(Store.mesas());
     return panel('Mesas',
-      nota('Nombre, número de motores y orden en que aparecen en la pantalla principal. Para cambiar el orden usa «Subir» / «Bajar»; ' +
+      nota('Nombre, número de motores, número del primer motor (0 o 1) y orden en que aparecen en la pantalla principal. Para cambiar el orden usa «Subir» / «Bajar»; ' +
         'con «+ Mesa debajo» añades una mesa nueva entre dos sin mover las demás. Los cambios no se aplican hasta pulsar «Guardar mesas».'),
       el('div', { class: 'tabla-wrap' }, el('table', { class: 'tabla tabla-mesas' },
-        el('thead', {}, el('tr', {}, el('th', { text: 'Nombre' }), el('th', { text: 'Motores' }), el('th', { text: 'Orden' }))),
+        el('thead', {}, el('tr', {}, el('th', { text: 'Nombre' }), el('th', { text: 'Motores' }), el('th', { text: 'Empieza en' }), el('th', { text: 'Orden' }))),
         el('tbody', {}, filas))),
       cajaAvisos, cajaError,
       sinGuardar ? el('p', { class: 'aviso pequeno', text: 'Hay cambios sin guardar.' }) : null,
@@ -578,7 +587,7 @@ window.Ajustes = (function () {
 
   /* ----------------------------------------------------------- actividad */
 
-  const AMBITOS = { incidencia: 'Motores', averia: 'Averías', almacen: 'Almacén', acotado: 'Acotado', ajustes: 'Ajustes', correo: 'Correo' };
+  const AMBITOS = { incidencia: 'Motores', averia: 'Averías', almacen: 'Almacén', acotado: 'Acotado', presion: 'Presiones', ajustes: 'Ajustes', correo: 'Correo' };
 
   function seccionActividad() {
     const destino = el('div', { class: 'tabla-wrap' });

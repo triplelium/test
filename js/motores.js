@@ -170,7 +170,7 @@ window.Motores = (function () {
           `Los motores con cambios ${filtro.desde === filtro.hasta ? 'ese día' : 'en esas fechas'} llevan un punto blanco.` }),
         el('button', { type: 'button', class: 'btn pequeno ghost', text: 'Ver el estado actual', onclick: () => { filtro.desde = filtro.hasta = ''; filtro.clase = ''; seleccion.clear(); App.refrescar(); } })) : null,
       leyenda(),
-      el('div', { class: 'mesa-cards' }, Store.mesas().map((m) => tarjetaMesa(m, iso, cambiados))),
+      el('div', { class: 'mesa-cards' }, Store.mesas().map((m) => tarjetaMesa(m, iso, cambiados)), tarjetaPresion(iso || Util.hoyISO())),
       seccionIncidencias(cambios || cambiosPorIncidencia()),
     );
   }
@@ -178,7 +178,7 @@ window.Motores = (function () {
   function tarjetaMesa(mesa, iso, cambiados) {
     const cuenta = new Map();
     const tira = el('div', { class: 'tira' });
-    for (let n = 1; n <= mesa.motores; n++) {
+    for (const n of Store.numerosMotor(mesa)) {
       const e = Store.estadoMotor(mesa.id, n, iso);
       cuenta.set(e.categoriaId, (cuenta.get(e.categoriaId) || 0) + 1);
       tira.append(cuadroMotor(mesa, n, iso, cambiados.has(mesa.id + '#' + n), false));
@@ -192,6 +192,106 @@ window.Motores = (function () {
         el('span', { class: 'muted', text: `${mesa.motores} motores ›` })),
       el('div', { class: 'cuentas' }, resumen.length ? resumen : el('span', { class: 'muted', text: 'Todos ' + Store.categoriaBase().nombre.toLowerCase() })),
       tira);
+  }
+
+  /* --------------------------------------------- presión de los motores */
+
+  const LADOS = [['superior', 'Presión motor superior'], ['inferior', 'Presión motor inferior']];
+  const fmtPresion = (v) => (v === null || v === undefined ? '—' : String(v).replace('.', ',') + ' ' + (window.APP_CONFIG.unidadPresion || 'bar'));
+
+  /** Últimas lecturas de un lado hasta el día dado (la más reciente primero). */
+  function historialPresion(lado, hasta, max) {
+    return Store.presiones().filter((x) => x.fecha <= hasta && x[lado] !== null).slice(0, max);
+  }
+
+  /** Lista de los últimos 5 valores con la diferencia respecto al anterior. */
+  function listaPresion(lado, hasta) {
+    const h = historialPresion(lado, hasta, 6);
+    if (!h.length) return el('p', { class: 'muted', text: 'Todavía no hay valores apuntados.' });
+    return el('ul', { class: 'tip-presion' }, h.slice(0, 5).map((x, i) => {
+      const ant = h[i + 1];
+      const dif = ant ? Math.round((x[lado] - ant[lado]) * 100) / 100 : null;
+      return el('li', {},
+        el('span', { class: 'tip-fecha-p', text: Util.fmt(x.fecha) }),
+        el('strong', { text: fmtPresion(x[lado]) }),
+        dif === null ? null : el('span', { class: 'dif ' + (dif > 0 ? 'sube' : dif < 0 ? 'baja' : 'igual'),
+          text: dif > 0 ? `▲ +${String(dif).replace('.', ',')}` : dif < 0 ? `▼ ${String(dif).replace('.', ',')}` : '= igual' }));
+    }));
+  }
+
+  function tipPresion(lado, titulo, hasta) {
+    return el('div', { class: 'tip-motor' },
+      el('div', { class: 'tip-titulo', text: titulo }),
+      el('div', { class: 'tip-sub', text: 'Últimos 5 valores apuntados' }),
+      listaPresion(lado, hasta));
+  }
+
+  function tarjetaPresion(dia) {
+    const hoy = Util.hoyISO();
+    const x = Store.presionDia(dia);
+    const filas = LADOS.map(([lado, titulo]) => {
+      const v = x ? x[lado] : null;
+      const ultimo = v === null ? historialPresion(lado, dia, 1)[0] : null;
+      return el('div', { class: 'presion-fila' },
+        el('span', { class: 'presion-nombre', text: titulo }),
+        el('button', {
+          type: 'button', class: 'presion-valor' + (v === null ? ' vacio' : ''), id: 'presion-' + lado,
+          tip: () => tipPresion(lado, titulo, dia),
+          'aria-label': `${titulo}: ${fmtPresion(v)}. Pulsa para apuntar o ver los últimos días`,
+          onclick: () => Auth.con(() => formPresion(dia > hoy ? hoy : dia)),
+        }, v === null ? 'Sin apuntar' : fmtPresion(v)),
+        ultimo ? el('span', { class: 'muted pequeno', text: `último: ${fmtPresion(ultimo[lado])} (${Util.fmt(ultimo.fecha)})` }) : null);
+    });
+    return el('div', { class: 'mesa-card presion-card' },
+      el('div', { class: 'mesa-card-cab' },
+        el('h2', { text: 'Presión de los motores' }),
+        el('span', { class: 'muted', text: dia === hoy ? 'Hoy' : Util.fmt(dia) })),
+      filas,
+      el('button', {
+        type: 'button', class: 'btn pequeno' + (x ? ' ghost' : ''), id: 'btnPresion',
+        text: x ? '✎ Corregir' : '+ Apuntar presión ' + (dia === hoy ? 'de hoy' : 'del ' + Util.fmt(dia)),
+        onclick: () => Auth.con(() => formPresion(dia > hoy ? hoy : dia)),
+      }));
+  }
+
+  function formPresion(dia) {
+    const err = el('p', { class: 'form-error', role: 'alert', hidden: true });
+    const fecha = el('input', { type: 'date', id: 'presFecha', value: dia, max: Util.hoyISO() });
+    const campos = {};
+    const historial = el('div', { class: 'presion-historial' });
+    for (const [lado] of LADOS) campos[lado] = el('input', { type: 'text', inputmode: 'decimal', id: 'pres-' + lado, autocomplete: 'off', placeholder: 'Ej.: 120' });
+    function rellenar() {
+      const x = Store.presionDia(fecha.value);
+      for (const [lado] of LADOS) campos[lado].value = x && x[lado] !== null ? String(x[lado]).replace('.', ',') : '';
+      UI.llenar(historial, LADOS.map(([lado, titulo]) => el('div', {},
+        el('h3', { text: titulo }), listaPresion(lado, Util.esFechaISO(fecha.value) ? fecha.value : Util.hoyISO()))));
+    }
+    fecha.addEventListener('change', rellenar);
+    const d = UI.dialogo({
+      titulo: 'Presión de los motores',
+      form: true,
+      cuerpo: [
+        el('label', {}, 'Día', fecha),
+        el('div', { class: 'rejilla-form' }, LADOS.map(([lado, titulo]) => el('label', {}, `${titulo} (${(window.APP_CONFIG.unidadPresion || 'bar')})`, campos[lado]))),
+        el('p', { class: 'muted pequeno', text: 'Si ya había valores ese día, se corrigen. Deja los dos vacíos para borrar la lectura del día.' }),
+        err,
+        historial,
+      ],
+      pie: [UI.botonCancelar(), el('button', { type: 'submit', class: 'btn', text: 'Guardar' })],
+      alEnviar: () => {
+        if (!Util.esFechaISO(fecha.value)) return UI.error(err, 'Indica un día válido.', fecha);
+        if (fecha.value > Util.hoyISO()) return UI.error(err, 'El día no puede ser posterior a hoy.', fecha);
+        for (const [lado, titulo] of LADOS) {
+          const t = campos[lado].value.trim();
+          if (t && Store.valorPresion(t) === null) return UI.error(err, `${titulo}: escribe un número (por ejemplo 120 o 120,5).`, campos[lado]);
+        }
+        d.close();
+        const r = Store.guardarPresion(fecha.value, campos.superior.value, campos.inferior.value);
+        UI.toast(r ? 'Presión guardada' : 'Lectura borrada');
+      },
+    });
+    rellenar();
+    campos.superior.focus();
   }
 
   function seccionIncidencias(cambios) {
@@ -410,7 +510,7 @@ window.Motores = (function () {
     const cuenta = new Map();
     const rejilla = el('div', { class: 'motor-grid' });
     const activas = [];
-    for (let n = 1; n <= mesa.motores; n++) {
+    for (const n of Store.numerosMotor(mesa)) {
       const e = Store.estadoMotor(mesa.id, n, iso);
       cuenta.set(e.categoriaId, (cuenta.get(e.categoriaId) || 0) + 1);
       e.activas.forEach((x) => activas.push({ x, clases: [] }));
@@ -508,7 +608,7 @@ window.Motores = (function () {
       el('div', { class: 'ficha-estado' },
         UI.insignia(e.nombre, e.color),
         el('span', { class: 'muted', text: `${Util.plural(e.activas.length, 'incidencia activa', 'incidencias activas')} · ${Util.plural(resueltas.length, 'resuelta', 'resueltas')}` })),
-      n > mesa.motores ? el('p', { class: 'aviso', text: 'Este motor queda fuera del número de motores configurado para la mesa.' }) : null,
+      !Store.motorEnMesa(mesa, n) ? el('p', { class: 'aviso', text: 'Este motor queda fuera del número de motores configurado para la mesa.' }) : null,
       el('div', { class: 'acciones' },
         el('button', { type: 'button', class: 'btn', text: '+ Añadir incidencia', onclick: () => Auth.con(() => formIncidencia(mesaId, n, null)) }),
         e.todas.length ? el('button', {

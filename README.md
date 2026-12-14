@@ -111,6 +111,13 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
   - Debajo del estado se ve si el motor está **desconectado** o **desacoplado** (en
     negrita cuando sí) y la **solución** aplicada en una etiqueta verde, si está resuelta.
 
+- **Presión de los motores:** en la pantalla principal hay una tarjeta con la
+  **presión del motor superior** y la del **inferior**. Cada día se apunta con
+  «+ Apuntar presión de hoy» (o se corrige con «✎ Corregir»). Al pasar el ratón por un
+  valor se ven los **últimos 5 valores** con lo que subió (▲) o bajó (▼) cada día; en el
+  móvil se ven al pulsar el valor. La unidad (bar) se cambia en `js/config.js`
+  (`unidadPresion`).
+
 **Averías**
 - Es un registro de averías y soluciones para consultarlo cuando vuelvan a pasar, y
   es **independiente** del estado de los motores.
@@ -177,7 +184,7 @@ podría saltársela, así que no uses una clave que uses en otros sitios.
     el del estado;
   - elegir qué estados preguntan si el motor está desconectado / desacoplado (por
     defecto, «Fuera de servicio»).
-- **Mesas:** nombre, número de motores y orden. El orden se cambia con **↑ Subir / ↓ Bajar**,
+- **Mesas:** nombre, número de motores, en qué número empieza la numeración (**0 o 1**) y orden. El orden se cambia con **↑ Subir / ↓ Bajar**,
   y **+ Mesa debajo** añade una mesa nueva entre dos
   sin tener que mover las demás. Si al reducir quedan fuera motores con
   incidencias, avisa antes de guardar (los datos no se borran).

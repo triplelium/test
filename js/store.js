@@ -172,13 +172,14 @@
     return {
       version: VERSION,
       ajustes: ajustesPorDefecto(),
-      mesas: C.mesas.map((m) => ({ id: m.id, nombre: m.nombre, motores: m.motores })),
+      mesas: C.mesas.map((m) => ({ id: m.id, nombre: m.nombre, motores: m.motores, inicio: m.inicio === 0 ? 0 : 1 })),
       categorias: copia(C.categorias),
       incidencias: [],
       averias: [],
       almacen: [],
       acotados: [],
       acotadoMotores: [],
+      presiones: [],
       usuarios: [],
       recuperacion: null,
       actividad: [],
@@ -284,6 +285,7 @@
         else ids.add(m.id);
         if (typeof m.nombre !== 'string' || !m.nombre.trim()) err(`${n}: falta el nombre.`);
         if (!Number.isInteger(m.motores) || m.motores < 1 || m.motores > C.maxMotoresPorMesa) err(`${n}: número de motores no válido.`);
+        if (m.inicio !== undefined && m.inicio !== 0 && m.inicio !== 1) err(`${n}: el primer motor tiene que ser 0 o 1.`);
       });
     }
     if (!Array.isArray(d.categorias) || !d.categorias.length) {
@@ -303,10 +305,11 @@
       });
     };
     lista('incidencias', 'incidencias', (x, i) => {
-      if (typeof x.mesaId !== 'string' || !Number.isInteger(x.motor) || x.motor < 1) err(`Incidencia ${i + 1}: motor no válido.`);
+      if (typeof x.mesaId !== 'string' || !Number.isInteger(x.motor) || x.motor < 0) err(`Incidencia ${i + 1}: motor no válido.`);
       if (!Util.esFechaISO(x.fechaInicio)) err(`Incidencia ${i + 1}: fecha de inicio no válida.`);
       if (x.fechaFin && !Util.esFechaISO(x.fechaFin)) err(`Incidencia ${i + 1}: fecha de fin no válida.`);
     });
+    lista('presiones', 'presiones', (x, i) => { if (!Util.esFechaISO(x.fecha)) err(`Presión ${i + 1}: fecha no válida.`); });
     lista('averias', 'averías', (x, i) => { if (!Util.esFechaISO(x.fecha)) err(`Avería ${i + 1}: fecha no válida.`); });
     lista('almacen', 'material del almacén', (x, i) => { if (typeof x.nombre !== 'string') err(`Material ${i + 1}: falta el nombre.`); });
     lista('acotados', 'acotados', (x, i) => { if (typeof x.nombre !== 'string') err(`Acotado ${i + 1}: falta el nombre.`); });
@@ -363,7 +366,7 @@
         correoWeb: typeof aj.correoWeb === 'string' && /^https:\/\//i.test(aj.correoWeb.trim()) ? aj.correoWeb.trim() : def.correoWeb,
         correoModo: aj.correoModo === 'escritorio' ? 'escritorio' : 'web',
       },
-      mesas: d.mesas.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores })),
+      mesas: d.mesas.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores, inicio: m.inicio === 0 ? 0 : 1 })),
       categorias,
       incidencias: arr(d.incidencias).map((x) => ({
         id: x.id,
@@ -431,12 +434,20 @@
         id: x.id,
         acotadoId: x.acotadoId,
         zona: str(x.zona).trim(),
-        posicion: Number.isInteger(x.posicion) && x.posicion > 0 ? x.posicion : null,
+        posicion: Number.isInteger(x.posicion) && x.posicion >= 0 ? x.posicion : null,
         identificacion: str(x.identificacion).trim(),
         notas: str(x.notas),
         creado: ts(x.creado) || Date.now(),
         creadoPor: str(x.creadoPor),
         modificado: ts(x.modificado),
+        modificadoPor: str(x.modificadoPor),
+      })),
+      presiones: arr(d.presiones).filter((x) => Util.esFechaISO(x.fecha)).map((x) => ({
+        id: x.id,
+        fecha: x.fecha,
+        superior: valorPresion(x.superior),
+        inferior: valorPresion(x.inferior),
+        modificado: ts(x.modificado) || Date.now(),
         modificadoPor: str(x.modificadoPor),
       })),
       usuarios: arr(d.usuarios).map((u) => ({
@@ -454,6 +465,45 @@
       })),
       meta: { ultimaCopia: ts(meta.ultimaCopia), primerDato: ts(meta.primerDato) },
     };
+  }
+
+  /* --- presiones de los motores (una lectura por día) */
+
+  /** Número con decimales o null si está vacío o no es válido. */
+  function valorPresion(v) {
+    const t = typeof v === 'string' ? v.trim().replace(',', '.') : v;
+    if (t === '' || t === null || t === undefined) return null;
+    const n = Number(t);
+    return isFinite(n) ? Math.round(n * 100) / 100 : null;
+  }
+
+  /** Lecturas ordenadas de la más reciente a la más antigua. */
+  const presiones = () => state.presiones.slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const presionDia = (fecha) => state.presiones.find((x) => x.fecha === fecha) || null;
+
+  /** Apunta (o corrige) la presión de un día. Si los dos valores van vacíos, borra la lectura. */
+  function guardarPresion(fecha, superior, inferior) {
+    const sup = valorPresion(superior);
+    const inf = valorPresion(inferior);
+    const texto = `${Util.fmt(fecha)}: superior ${sup ?? '—'}, inferior ${inf ?? '—'}`;
+    let x = presionDia(fecha);
+    if (sup === null && inf === null) {
+      if (!x) return null;
+      state.presiones = state.presiones.filter((p) => p !== x);
+      registrar('presion', 'borrado', Util.fmt(fecha), x.id);
+      guardar();
+      return null;
+    }
+    if (x) {
+      Object.assign(x, { superior: sup, inferior: inf, modificado: Date.now(), modificadoPor: autor });
+      registrar('presion', 'edición', texto, x.id);
+    } else {
+      x = { id: Util.uid(), fecha, superior: sup, inferior: inf, modificado: Date.now(), modificadoPor: autor };
+      state.presiones.push(x);
+      registrar('presion', 'alta', texto, x.id);
+    }
+    guardar();
+    return x;
   }
 
   /* --- cargar y guardar */
@@ -498,7 +548,7 @@
   }
 
   function tieneDatos() {
-    return state.averias.length > 0 || state.incidencias.length > 0 || state.almacen.length > 0 || state.acotadoMotores.length > 0;
+    return state.averias.length > 0 || state.incidencias.length > 0 || state.almacen.length > 0 || state.acotadoMotores.length > 0 || state.presiones.length > 0;
   }
 
   function guardar() {
@@ -539,10 +589,15 @@
   const mesas = () => state.mesas;
   const mesa = (id) => state.mesas.find((m) => m.id === id) || null;
   function setMesas(lista) {
-    state.mesas = lista.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores }));
+    state.mesas = lista.map((m) => ({ id: m.id, nombre: m.nombre.trim(), motores: m.motores, inicio: m.inicio === 0 ? 0 : 1 }));
     registrar('ajustes', 'edición', 'Mesas cambiadas', '');
     return guardar();
   }
+  /** Números de motor de una mesa: de «inicio» (0 o 1) a inicio + motores - 1. */
+  const primerMotor = (m) => (m && m.inicio === 0 ? 0 : 1);
+  const ultimoMotor = (m) => primerMotor(m) + m.motores - 1;
+  function numerosMotor(m) { const r = []; for (let n = primerMotor(m); n <= ultimoMotor(m); n++) r.push(n); return r; }
+  const motorEnMesa = (m, n) => n >= primerMotor(m) && n <= ultimoMotor(m);
   function mesaTieneDatos(mesaId) { return state.incidencias.some((x) => x.mesaId === mesaId); }
   function motorTieneDatos(mesaId, n) { return state.incidencias.some((x) => x.mesaId === mesaId && x.motor === n); }
 
@@ -978,7 +1033,8 @@
     set autor(v) { autor = v || ''; },
     tieneDatos,
     ajustes, setAjustes, ajustesPorDefecto,
-    mesas, mesa, setMesas, mesaTieneDatos, motorTieneDatos, nombreMotor,
+    mesas, mesa, setMesas, mesaTieneDatos, motorTieneDatos, nombreMotor, primerMotor, ultimoMotor, numerosMotor, motorEnMesa,
+    presiones, presionDia, guardarPresion, valorPresion,
     categorias, categoriaBase, categoria, subcategoria, gravedad, setCategorias, usosCategoria, quitarSubDeIncidencias,
     incidencias, incidencia, activa, activaEn, incidenciasDeMotor, estadoMotor, colorIncidencia, nombreIncidencia, ordenGravedad,
     guardarIncidencia, resolverIncidencia, pideChecks, textoChecks, marcarChecks, reabrirIncidencia, borrarIncidencia,

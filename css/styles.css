@@ -549,3 +549,30 @@ main .banner { margin-bottom: 12px; }
 .filtro-dia .en-linea { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin: 0; }
 .filtro-dia input[type=date] { width: auto; }
 .btn.ghost.activo { background: var(--acento); color: var(--acento-txt); border-color: var(--acento); }
+
+/* Tarjeta de presión de los motores (pantalla principal) */
+.presion-card { display: flex; flex-direction: column; gap: 8px; }
+.presion-card .mesa-card-cab { cursor: default; }
+.presion-card .mesa-card-cab:hover h2 { color: inherit; text-decoration: none; }
+.presion-card > .btn { align-self: flex-start; }
+.presion-fila { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.presion-nombre { min-width: 11em; }
+.presion-valor {
+  font: inherit; font-size: 1.15rem; font-weight: 700; padding: 2px 10px; border-radius: 8px;
+  border: 1px solid var(--borde); background: var(--panel-2); color: var(--texto); cursor: pointer;
+}
+.presion-valor:hover { border-color: var(--acento); }
+.presion-valor.vacio { font-size: .9rem; font-weight: 400; color: var(--muted); }
+.tip-presion { list-style: none; margin: 4px 0 0; padding: 0; }
+.tip-presion li { display: flex; gap: 10px; align-items: baseline; padding: 1px 0; }
+.tip-fecha-p { min-width: 6.5em; opacity: .8; }
+.dif { font-size: .85em; }
+.dif.sube { color: #fca5a5; }
+.dif.baja { color: #93c5fd; }
+.presion-historial { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+.presion-historial h3 { font-size: .9rem; margin: 0 0 4px; }
+.presion-historial .tip-presion { color: var(--texto); }
+.presion-historial .dif.sube { color: var(--peligro); }
+.presion-historial .dif.baja { color: var(--acento); }
+@media (max-width: 600px) { .presion-historial { grid-template-columns: 1fr; } .presion-nombre { min-width: 0; width: 100%; } }
+.tabla-mesas .in-inicio { width: auto; min-width: 4.5em; }

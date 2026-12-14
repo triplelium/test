@@ -74,6 +74,8 @@ window.APP_CONFIG = {
 
   // Límite de motores por mesa al editar en Ajustes.
   maxMotoresPorMesa: 500,
+  // Unidad de la presión de los motores (tarjeta de la pantalla principal).
+  unidadPresion: 'bar',
 
   // Búsqueda en SharePoint: se añade el texto del buscador codificado.
   sharePointBusqueda: 'https://arcelormittal.sharepoint.com/_layouts/15/search.aspx?q=',
